@@ -1,0 +1,31 @@
+import { currentUserId } from "@/lib/auth";
+import { withTransaction } from "@/lib/db";
+import { releaseExpiredHolds } from "@/lib/events";
+import { jsonError, reportServerError } from "@/lib/http";
+
+export async function GET(): Promise<Response> {
+  try {
+    const userId = await currentUserId();
+    if (!userId) return jsonError("Authentication required", 401);
+
+    const reservations = await withTransaction(async (client) => {
+      await releaseExpiredHolds(client);
+      const result = await client.query(
+        `SELECT reservation.id, reservation.event_id, reservation.user_id,
+                reservation.seats, reservation.status, reservation.expires_at,
+                reservation.idempotency_key, reservation.created_at,
+                reservation.confirmed_at, event.title, event.subtitle,
+                event.category, event.starts_at
+         FROM reservations AS reservation
+         JOIN events AS event ON event.id = reservation.event_id
+         WHERE reservation.user_id = $1
+         ORDER BY reservation.created_at DESC`,
+        [userId]
+      );
+      return result.rows;
+    });
+    return Response.json({ reservations });
+  } catch (error) {
+    return reportServerError("Reservation listing failed", error);
+  }
+}
