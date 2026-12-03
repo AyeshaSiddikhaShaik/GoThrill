@@ -15,7 +15,8 @@ export async function GET(): Promise<Response> {
                 reservation.seats, reservation.status, reservation.expires_at,
                 reservation.idempotency_key, reservation.created_at,
                 reservation.confirmed_at, event.title, event.subtitle,
-                event.category, event.starts_at
+                event.description, event.category, event.venue, event.city,
+                event.starts_at
          FROM reservations AS reservation
          JOIN events AS event ON event.id = reservation.event_id
          WHERE reservation.user_id = $1
