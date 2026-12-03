@@ -11,13 +11,25 @@ CREATE TABLE IF NOT EXISTS events (
   organizer_id UUID NOT NULL REFERENCES users(id),
   title TEXT NOT NULL,
   subtitle TEXT NOT NULL,
+  description TEXT NOT NULL DEFAULT '',
   category TEXT NOT NULL,
+  venue TEXT NOT NULL DEFAULT 'VEIL Studio',
+  city TEXT NOT NULL DEFAULT 'New York',
   total_capacity INTEGER NOT NULL CHECK (total_capacity > 0),
   available_seats INTEGER NOT NULL
     CHECK (available_seats >= 0 AND available_seats <= total_capacity),
   starts_at TIMESTAMPTZ NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+ALTER TABLE events
+  ADD COLUMN IF NOT EXISTS description TEXT NOT NULL DEFAULT '';
+
+ALTER TABLE events
+  ADD COLUMN IF NOT EXISTS venue TEXT NOT NULL DEFAULT 'VEIL Studio';
+
+ALTER TABLE events
+  ADD COLUMN IF NOT EXISTS city TEXT NOT NULL DEFAULT 'New York';
 
 CREATE TABLE IF NOT EXISTS reservations (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
