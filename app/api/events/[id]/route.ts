@@ -14,8 +14,8 @@ export async function GET(
       await releaseExpiredHolds(client);
       const result = await client.query(
         `SELECT event.id, event.organizer_id, event.title, event.subtitle,
-                event.category, event.total_capacity, event.available_seats,
-                event.starts_at, event.created_at,
+                event.description, event.category, event.venue, event.city,
+                event.total_capacity, event.available_seats, event.starts_at, event.created_at,
                 counts.active_held_seats,
                 counts.confirmed_seats,
                 counts.active_held_seats AS active_holds,
