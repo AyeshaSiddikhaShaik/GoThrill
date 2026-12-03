@@ -38,9 +38,15 @@ This log records key AI-assisted prompts, generated outputs, issues caught durin
 - **What was wrong with it:** Generic or fabricated "bad AI output" entries would not match real diffs or test runs, and `lib/` was initially ignored by Git due to a Python `.gitignore` rule until removed before staging.
 - **What I did instead:** Removed `lib/` from `.gitignore` before committing, committed the backend and test layers in atomic commits, and recorded only verified engineering issues (`(user_id, idempotency_key)` scoping, session-based ownership enforcement, and the `G2` test wait fix) linked to real commit hashes.
 
+<<<<<<< HEAD
 
 ---
 
+=======
+---
+
+---
+>>>>>>> cd95160 (docs(prompts): add entries.)
 
 ## Entry 5 — 2026-12-02: — Backward-Compatible Event Metadata vs. Existing API & Test Contracts
 - **What I asked for:** Extend events (`db/schema.sql`, `lib/events.ts`, `app/api/events/route.ts`) to support `venue`, `city`, and `description` while preserving existing event creation callers, live seat fields, and `G1–G5` guarantees.
@@ -50,15 +56,29 @@ This log records key AI-assisted prompts, generated outputs, issues caught durin
 
 ---
 
+<<<<<<< HEAD
 ## Entry 6  — 2026-12-03: — Idempotent Seeding Without Clobbering Live Seat Inventory (`G5`)
+=======
+## Entry 6 — 2026-12-03: — Idempotent Seeding Without Clobbering Live Seat Inventory (`G5`)
+>>>>>>> cd95160 (docs(prompts): add entries.)
 - **Context:** Seeding a demo user account and initial limited-capacity experiences (`scripts/seed.mjs`) so evaluators can test flows immediately without manual setup.
 - **What was wrong with naive AI seeding:** A seed script that overwrites `total_capacity`, `available_seats`, or event start times on re-runs—or duplicates seeded events—would corrupt live seat counts and break `G5` (`available = capacity - active_holds - confirmed_bookings`).
 - **What I did instead:** Made `npm run seed` (`scripts/seed.mjs`) idempotent and non-destructive on re-runs so existing capacity, available seats, start times, and reservations stay intact, and verified with `npm test` and `npm run build`.
 
+<<<<<<< HEAD
+=======
+
+---
+
+>>>>>>> cd95160 (docs(prompts): add entries.)
 ---
 
 ## Entry 7 — 2026-12-03: Independent Verification of Guarantees (`G1–G5`) & Production Build
 - **What I asked for:** Verify all five reservation guarantees (`G1` no oversell under concurrency, `G2` hold TTL expiry and seat release, `G3` idempotent confirmation retries, `G4` owner-only enforcement with `403`, and `G5` seat reconciliation) plus production build cleanliness after schema and seed updates.
 - **What the tool produced:** Automated smoke and integration test runs (`npm test`) and production build output (`npm run build`).
 - **What was wrong with it:** Passing a happy-path click or unit check is not enough if concurrent holds race, expired holds still block seats, or TypeScript/build issues slip in.
+<<<<<<< HEAD
 - **What I did instead:** Ran `npm test` and `npm run build` against the database-backed routes to confirm all guarantees pass and production compilation succeeds cleanly before starting frontend work.
+=======
+- **What I did instead:** Ran `npm test` and `npm run build` against the database-backed routes to confirm all guarantees pass and production compilation succeeds cleanly before starting frontend work.
+>>>>>>> cd95160 (docs(prompts): add entries.)
