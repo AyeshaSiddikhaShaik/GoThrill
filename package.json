@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start",
     "db:schema": "node scripts/apply-schema.mjs",
+    "seed": "node scripts/seed.mjs",
     "test:smoke": "node tests/smoke.mjs",
     "test:reservation": "node tests/reservation.test.mjs",
     "test": "npm run test:smoke && npm run test:reservation"
