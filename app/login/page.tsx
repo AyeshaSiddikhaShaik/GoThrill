@@ -1,0 +1,8 @@
+import { redirect } from "next/navigation";
+import { LoginForm } from "@/components/LoginForm";
+import { currentUserId } from "@/lib/auth";
+
+export default async function LoginPage() {
+  if (await currentUserId()) redirect("/");
+  return <LoginForm />;
+}

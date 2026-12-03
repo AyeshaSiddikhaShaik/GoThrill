@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" fill="none">
+  <defs>
+    <linearGradient id="bg" x2="0" y2="1"><stop stop-color="#17152b"/><stop offset="1" stop-color="#06070d"/></linearGradient>
+    <linearGradient id="wave" x1="290" y1="210" x2="905" y2="630" gradientUnits="userSpaceOnUse"><stop stop-color="#b395ff"/><stop offset=".48" stop-color="#80ddff"/><stop offset="1" stop-color="#65ffe0"/></linearGradient>
+    <radialGradient id="haze"><stop stop-color="#8575ff" stop-opacity=".27"/><stop offset="1" stop-color="#8575ff" stop-opacity="0"/></radialGradient>
+    <filter id="blur"><feGaussianBlur stdDeviation="25"/></filter>
+  </defs>
+  <path fill="url(#bg)" d="M0 0h1200v800H0z"/>
+  <ellipse cx="600" cy="393" rx="420" ry="300" fill="url(#haze)"/>
+  <path d="M85 554h1030v246H85z" fill="#090d18"/>
+  <path d="M85 554 309 419h582l224 135" stroke="#3b4569" stroke-width="3"/>
+  <path d="M161 552 340 441h520l179 111M246 552l141-88h426l141 88M345 552l91-55h328l91 55" stroke="#6b789f" stroke-opacity=".54" stroke-width="2"/>
+  <path d="M346 361c47-110 126-167 254-167s207 57 254 167-9 224-100 265c-48 22-105 34-154 34s-106-12-154-34c-91-41-147-155-100-265Z" stroke="url(#wave)" stroke-width="3"/>
+  <path d="M397 364c38-82 103-124 203-124s165 42 203 124-9 165-84 197c-37 16-80 25-119 25s-82-9-119-25c-75-32-122-115-84-197Z" stroke="#a2c6ff" stroke-width="3" opacity=".82"/>
+  <path d="M455 368c27-54 73-81 145-81s118 27 145 81-6 107-61 128c-26 10-56 17-84 17s-58-7-84-17c-55-21-88-74-61-128Z" stroke="#a6fff1" stroke-width="2" opacity=".8"/>
+  <path d="M506 369c18-29 47-44 94-44s76 15 94 44-4 55-39 66c-17 5-36 8-55 8s-38-3-55-8c-35-11-57-37-39-66Z" stroke="#dbceff" stroke-width="2"/>
+  <path d="M600 195v440" stroke="#c7ffff" stroke-opacity=".3" stroke-dasharray="3 9"/>
+  <path d="M368 365c43-117 124-177 232-177M832 365c-43-117-124-177-232-177" stroke="#a2e8ff" stroke-width="10" opacity=".65" filter="url(#blur)"/>
+  <path d="M256 681h688M338 713h524M420 745h360M508 777h184" stroke="#7889c4" stroke-opacity=".42" stroke-width="2"/>
+  <circle cx="600" cy="444" r="6" fill="#d7fffa"/>
+</svg>

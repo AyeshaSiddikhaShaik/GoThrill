@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" fill="none">
+  <defs>
+    <linearGradient id="bg" x2="0" y2="1"><stop stop-color="#14152a"/><stop offset=".56" stop-color="#101626"/><stop offset="1" stop-color="#05070d"/></linearGradient>
+    <linearGradient id="beam" x1="304" y1="140" x2="937" y2="620" gradientUnits="userSpaceOnUse"><stop stop-color="#8efcff"/><stop offset=".5" stop-color="#8f82ff"/><stop offset="1" stop-color="#f8a8ff"/></linearGradient>
+    <radialGradient id="fog"><stop stop-color="#b69aff" stop-opacity=".24"/><stop offset="1" stop-color="#b69aff" stop-opacity="0"/></radialGradient>
+    <filter id="glow"><feGaussianBlur stdDeviation="24"/></filter>
+  </defs>
+  <path fill="url(#bg)" d="M0 0h1200v800H0z"/>
+  <ellipse cx="600" cy="416" rx="530" ry="360" fill="url(#fog)"/>
+  <path d="M0 200 395 527H0zM1200 200 805 527h395z" fill="#151a2e" opacity=".65"/>
+  <path d="m0 800 320-198h560l320 198z" fill="#101522"/>
+  <path d="M355 551 505 185h190l150 366" fill="#91e9ff" fill-opacity=".035" stroke="url(#beam)" stroke-opacity=".7" stroke-width="3"/>
+  <path d="M420 551 535 228h130l115 323" fill="#bdadff" fill-opacity=".035" stroke="#c7b5ff" stroke-opacity=".72" stroke-width="2"/>
+  <path d="M484 551 560 278h80l76 273" fill="#e2c6ff" fill-opacity=".035" stroke="#b9f4ff" stroke-opacity=".8" stroke-width="2"/>
+  <path d="M535 552 579 331h42l44 221" fill="#d8ffff" fill-opacity=".06" stroke="#d7ffff" stroke-opacity=".82" stroke-width="2"/>
+  <path d="M355 551 505 185M845 551 695 185M420 551l115-323M780 551 665 228M484 551l76-273M716 551l-76-273" stroke="#a7f5ff" stroke-width="15" opacity=".32" filter="url(#glow)"/>
+  <path d="M0 613q290-86 600-42t600-32v261H0z" fill="#0b1020" fill-opacity=".72"/>
+  <path d="M312 631q137-54 288-23t288-8M248 672q175-42 352-18t352-16M350 713q125-23 250-8t250-12M462 756q68-8 138 0t138-6" stroke="url(#beam)" stroke-opacity=".62" stroke-width="2"/>
+  <path d="M0 558 335 590M1200 558 865 590" stroke="#e0b8ff" stroke-opacity=".36" stroke-width="2"/>
+  <circle cx="600" cy="331" r="4" fill="#f3ffff"/>
+</svg>

@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 800" fill="none">
+  <defs>
+    <linearGradient id="bg" x2="0" y2="1"><stop stop-color="#071724"/><stop offset=".62" stop-color="#09121d"/><stop offset="1" stop-color="#05070d"/></linearGradient>
+    <linearGradient id="col" x1="350" y1="210" x2="870" y2="690" gradientUnits="userSpaceOnUse"><stop stop-color="#72fff0"/><stop offset=".42" stop-color="#52baff"/><stop offset="1" stop-color="#786aff"/></linearGradient>
+    <radialGradient id="pool"><stop stop-color="#65ffe4" stop-opacity=".35"/><stop offset="1" stop-color="#45cfff" stop-opacity="0"/></radialGradient>
+    <filter id="soft"><feGaussianBlur stdDeviation="22"/></filter>
+  </defs>
+  <path fill="url(#bg)" d="M0 0h1200v800H0z"/>
+  <path d="M0 0h1200v100L0 228zM0 800V690l1200-130v240z" fill="#101d2a" opacity=".8"/>
+  <ellipse cx="600" cy="615" rx="480" ry="190" fill="url(#pool)" filter="url(#soft)"/>
+  <path d="M245 548V249l82-64v344l-82 19ZM350 575V192l61-45v414l-61 14ZM455 594V140l48-33v477l-48 10ZM697 594V107l48 33v477l-48-10ZM789 575V147l61 45v383l-61-14ZM873 548V185l82 64v299l-82-19Z" fill="#132c3b" stroke="#337d9c" stroke-opacity=".5" stroke-width="2"/>
+  <path d="M286 223v325M380 177v398M479 124v472M721 124v472M820 177v398M914 223v325" stroke="url(#col)" stroke-width="4"/>
+  <path d="M286 223v325M380 177v398M479 124v472M721 124v472M820 177v398M914 223v325" stroke="#8affef" stroke-width="13" opacity=".5" filter="url(#soft)"/>
+  <path d="M503 107q97-41 194 0v494q-97 34-194 0z" fill="#0b1821" stroke="#63dced" stroke-opacity=".6" stroke-width="2"/>
+  <path d="M530 132q70-27 140 0v449q-70 25-140 0z" fill="#79ffec" fill-opacity=".045" stroke="#85ffed" stroke-opacity=".54" stroke-width="2"/>
+  <path d="M0 616q300-39 600 0t600 0v184H0z" fill="#0b1922" opacity=".9"/>
+  <path d="M90 682q260-51 510-17t510-12M190 723q205-28 400-9t420-13M350 759q130-12 250 0t250-9" stroke="#45dbe0" stroke-opacity=".55" stroke-width="2"/>
+  <path d="M286 620v96M380 610v117M479 603v140M721 603v140M820 610v117M914 620v96" stroke="#71fff0" stroke-opacity=".3" stroke-width="3"/>
+</svg>
