@@ -1,21 +1,23 @@
 import { redirect } from "next/navigation";
 import { HostForm } from "@/components/HostForm";
-import { currentUserId } from "@/lib/auth";
+import { currentUserId, currentUserRole } from "@/lib/auth";
 
 export default async function HostPage() {
   if (!(await currentUserId())) redirect("/login");
+  if ((await currentUserRole()) !== "ORGANIZER") redirect("/experiences");
   return (
-    <main className="page-shell grid gap-10 pb-24 pt-12 lg:grid-cols-[0.75fr_1.25fr] lg:pt-16">
-      <header>
-        <p className="eyebrow">For the ones who imagine</p>
-        <h1 className="mt-4 font-display text-5xl leading-[0.98] text-[#f4f2ee] sm:text-6xl">
-          Make a world <span className="text-cyan-100/80">of your own.</span>
+    <main className="gt-host-page">
+      <header className="gt-host-intro">
+        <p className="gt-eyebrow">For the ones who lead the way</p>
+        <h1 className="gt-host-heading">
+          Put an adventure <span>on the map.</span>
         </h1>
-        <p className="mt-5 max-w-md text-sm leading-7 text-slate-400">
-          Shape a timed-entry experience, set its capacity, and invite others into your imagined space.
+        <p className="gt-host-description">
+          Publish a session with a fixed capacity, meeting point, and start time.
+          Live availability stays connected to the existing booking system.
         </p>
-        <div className="mt-9 hidden border-l border-cyan-100/25 pl-4 text-xs leading-6 text-slate-500 lg:block">
-          One room.<br />A limited number of moments.<br />An entirely different elsewhere.
+        <div className="gt-host-note">
+          One session.<br />A real seat limit.<br />A day worth talking about.
         </div>
       </header>
       <HostForm />

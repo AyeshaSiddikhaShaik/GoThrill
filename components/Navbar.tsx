@@ -3,13 +3,14 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { MountainMark } from "@/components/MountainMark";
 
-type User = { name: string; email: string };
+type User = { name: string; email: string; role: "EXPLORER" | "ORGANIZER" };
 
 const links = [
-  { href: "/", label: "Experiences" },
+  { href: "/experiences", label: "Adventures" },
   { href: "/reservations", label: "My Bookings" },
-  { href: "/host", label: "Create Event" }
+  { href: "/host", label: "Host an Adventure" }
 ];
 
 export function Navbar() {
@@ -17,6 +18,15 @@ export function Navbar() {
   const router = useRouter();
   const [user, setUser] = useState<User | null>(null);
   const [signOutError, setSignOutError] = useState("");
+  const displayName =
+    user?.name && !/^veil\b/i.test(user.name) ? user.name : user ? "Adventure explorer" : "";
+  const visibleLinks = links.filter(
+    (link) => link.href !== "/host" || user?.role === "ORGANIZER"
+  );
+  const isActiveLink = (href: string) =>
+    href === "/experiences"
+      ? pathname === href || pathname.startsWith("/experiences/")
+      : pathname.startsWith(href);
 
   useEffect(() => {
     let active = true;
@@ -50,32 +60,28 @@ export function Navbar() {
     }
   }
 
+  if (pathname === "/login") return null;
+
   return (
-    <header className="site-nav sticky top-0 z-40 border-b border-white/[0.08] bg-[#070910]/85 backdrop-blur-xl">
-      <nav className="mx-auto flex min-h-[76px] max-w-[1440px] items-center justify-between gap-5 px-5 sm:px-8 lg:px-12">
-        <Link href="/" className="flex shrink-0 items-center gap-3" aria-label="VEIL experiences">
-          <span className="veil-mark" aria-hidden="true"><i /><i /><i /></span>
+    <header className="site-nav gt-nav">
+      <nav className="gt-nav-inner">
+        <Link href="/" className="gt-brand" aria-label="GoThrill home">
+          <MountainMark className="gt-mountain-mark" />
           <span>
-            <span className="block text-[13px] font-semibold tracking-[0.36em] text-[#f5f4f1]">VEIL</span>
-            <span className="mt-1 block text-[8px] uppercase tracking-[0.22em] text-slate-500">Go beyond the ordinary</span>
+            <span className="gt-brand-name">GoThrill</span>
+            <span className="gt-brand-tagline">Book the bold stuff..</span>
           </span>
         </Link>
 
-        <div className="hidden items-center gap-1 md:flex">
-          {links.map((link) => {
-            const active =
-              link.href === "/"
-                ? pathname === "/" || pathname.startsWith("/experiences/")
-                : pathname.startsWith(link.href);
+        <div className="gt-nav-links">
+          {visibleLinks.map((link) => {
+            const active = isActiveLink(link.href);
             return (
               <Link
                 key={link.href}
                 href={link.href}
-                className={`rounded-full px-4 py-2 text-xs transition ${
-                  active
-                    ? "bg-white/[0.08] text-white"
-                    : "text-slate-400 hover:text-white"
-                }`}
+                className={`gt-nav-link ${active ? "active" : ""}`}
+                aria-current={active ? "page" : undefined}
               >
                 {link.label}
               </Link>
@@ -83,15 +89,15 @@ export function Navbar() {
           })}
         </div>
 
-        <div className="flex shrink-0 items-center gap-3">
+        <div className="gt-nav-account">
           {user ? (
             <>
-              <span className="hidden max-w-36 truncate text-xs text-slate-400 lg:block">
-                {user.name || user.email}
+              <span className="gt-nav-user">
+                {displayName || user.email}
               </span>
               <button
                 onClick={signOut}
-                className="rounded-full border border-white/15 px-3.5 py-2 text-[10px] uppercase tracking-[0.15em] text-slate-300 transition hover:border-cyan-100/50 hover:text-cyan-50"
+                className="gt-nav-signout"
               >
                 Sign out
               </button>
@@ -99,7 +105,7 @@ export function Navbar() {
           ) : (
             <Link
               href="/login"
-              className="rounded-full border border-cyan-100/25 px-4 py-2 text-[10px] uppercase tracking-[0.15em] text-cyan-50"
+              className="gt-nav-signout"
             >
               Sign in
             </Link>
@@ -107,18 +113,16 @@ export function Navbar() {
         </div>
       </nav>
       {signOutError && (
-        <p role="alert" className="border-t border-rose-100/10 px-5 py-2 text-center text-xs text-rose-200">
+        <p role="alert" className="gt-nav-error">
           {signOutError}
         </p>
       )}
-      <div className="flex gap-2 overflow-x-auto border-t border-white/[0.05] px-5 py-2 md:hidden">
-        {links.map((link) => (
+      <div className="gt-nav-mobile">
+        {visibleLinks.map((link) => (
           <Link
             key={link.href}
             href={link.href}
-            className={`whitespace-nowrap rounded-full px-3 py-1.5 text-[10px] ${
-              pathname === link.href ? "bg-white/10 text-white" : "text-slate-400"
-            }`}
+            className={`gt-nav-link ${isActiveLink(link.href) ? "active" : ""}`}
           >
             {link.label}
           </Link>

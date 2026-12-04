@@ -3,8 +3,19 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
+import {
+  AdventureArtwork,
+  displayAdventureVenue,
+  findAdventure,
+  formatRupees,
+  matchesAdventureLocation
+} from "@/components/AdventureArtwork";
 import { Countdown } from "@/components/Countdown";
-import { artworkFor, formatDate, formatTime } from "@/lib/experience";
+import {
+  formatDate,
+  formatTime,
+  isRetiredDemoExperience
+} from "@/lib/experience";
 
 type Reservation = {
   id: string;
@@ -21,6 +32,10 @@ type Reservation = {
   venue: string;
   city: string;
   starts_at: string;
+  price_inr: number | null;
+  event_cancelled_at: string | null;
+  refund_status: "NONE" | "ELIGIBLE" | "REQUESTED";
+  refund_requested_at: string | null;
 };
 
 function confirmationKey(holdId: string): string {
@@ -30,6 +45,23 @@ function confirmationKey(holdId: string): string {
   const key = crypto.randomUUID();
   sessionStorage.setItem(keyName, key);
   return key;
+}
+
+function activityPriceLine(reservation: Reservation): string | null {
+  if (reservation.price_inr !== null && reservation.price_inr !== undefined) {
+    const perPerson = `${formatRupees(reservation.price_inr)} / person`;
+    return reservation.seats > 1
+      ? `${perPerson} · ${formatRupees(reservation.price_inr * reservation.seats)} total estimate`
+      : perPerson;
+  }
+  const activity = findAdventure(reservation.title, reservation.category);
+  if (!activity || !matchesAdventureLocation(activity, reservation.city, reservation.venue)) {
+    return null;
+  }
+  const perPerson = `${formatRupees(activity.pricePerPerson)} / person`;
+  return reservation.seats > 1
+    ? `${perPerson} · ${formatRupees(activity.pricePerPerson * reservation.seats)} total estimate`
+    : perPerson;
 }
 
 export function ReservationsManager() {
@@ -85,12 +117,18 @@ export function ReservationsManager() {
     return () => window.clearInterval(timer);
   }, [refresh]);
 
+  const goThrillReservations = reservations.filter((item) =>
+    !isRetiredDemoExperience(item.title) &&
+    item.category.toLowerCase() !== "demo" &&
+    !item.category.toLowerCase().includes("test") &&
+    !item.title.toLowerCase().includes("smoke test")
+  );
   const now = Date.now();
-  const activeHolds = reservations.filter(
+  const activeHolds = goThrillReservations.filter(
     (item) => item.status === "HELD" && Date.parse(item.expires_at) > now
   );
-  const confirmed = reservations.filter((item) => item.status === "CONFIRMED");
-  const inactive = reservations.filter(
+  const confirmed = goThrillReservations.filter((item) => item.status === "CONFIRMED");
+  const inactive = goThrillReservations.filter(
     (item) =>
       item.status === "CANCELLED" ||
       item.status === "EXPIRED" ||
@@ -149,111 +187,175 @@ export function ReservationsManager() {
     }
   }
 
+  async function claimRefund(reservation: Reservation) {
+    setBusyId(reservation.id);
+    setError("");
+    setNotice("");
+    try {
+      const response = await fetch(`/api/me/reservations/${reservation.id}/refund`, {
+        method: "POST"
+      });
+      const result = await response.json().catch(() => ({}));
+      if (response.status === 401) {
+        setError("Your session has ended. Sign in again to request a refund.");
+      } else if (!response.ok) {
+        setError(result.error || "This refund request could not be recorded.");
+      } else {
+        setNotice(
+          result.already_requested
+            ? "A refund request is already recorded for this booking."
+            : "Your refund request was recorded. The stated policy targets processing within 3–5 business days; this demo does not process a payment transfer."
+        );
+        await refresh();
+      }
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Refund request failed.");
+    } finally {
+      setBusyId("");
+    }
+  }
+
   return (
-    <main className="page-shell pb-24 pt-12 sm:pt-16">
-      <header className="flex flex-col justify-between gap-5 border-b border-white/[0.09] pb-8 sm:flex-row sm:items-end">
+    <main className="gt-reservations">
+      <header className="gt-page-heading">
         <div>
-          <p className="eyebrow">Your saved moments</p>
-          <h1 className="mt-3 font-display text-5xl text-[#f4f2ee] sm:text-6xl">My bookings.</h1>
-          <p className="mt-3 text-sm text-slate-400">Holds, confirmed entries, and moments already passed through.</p>
+          <p className="gt-eyebrow">Your next story, on record</p>
+          <h1>My bookings.</h1>
+          <p>Manage timed holds, confirmed tickets, and past reservations.</p>
         </div>
-        <Link href="/" className="secondary-button w-fit">Find an experience <span className="ml-2">→</span></Link>
+        <Link href="/" className="gt-button gt-button-secondary">Find an adventure <span aria-hidden="true">→</span></Link>
       </header>
 
-      {error && <p role="alert" className="mt-6 rounded-lg border border-rose-300/20 bg-rose-300/[0.06] p-4 text-sm text-rose-200">{error}</p>}
-      {notice && <p role="status" className="mt-6 rounded-lg border border-cyan-100/20 bg-cyan-100/[0.05] p-4 text-sm text-cyan-50">{notice}</p>}
+      {error && <p role="alert" className="gt-notice gt-notice-error">{error}</p>}
+      {notice && <p role="status" className="gt-notice gt-notice-success">{notice}</p>}
 
       {loading ? (
-        <div className="mt-8 grid gap-4">
-          {[0, 1].map((item) => <div key={item} className="h-48 animate-pulse rounded-xl bg-white/[0.04]" />)}
+        <div className="gt-booking-list" aria-label="Loading bookings">
+          {[0, 1].map((item) => <div key={item} className="gt-pass-skeleton" />)}
         </div>
       ) : (
-        <div className="mt-9 space-y-12">
-          <section>
-            <div className="mb-4 flex items-center justify-between">
-              <h2 className="font-display text-3xl text-white">Active holds</h2>
-              <span className="font-mono text-xs text-cyan-100">{String(activeHolds.length).padStart(2, "0")}</span>
-            </div>
+        <div className="gt-reservation-sections">
+          <section className="gt-reservation-section">
+            <header className="gt-section-heading">
+              <div><p className="gt-eyebrow">Time-sensitive</p><h2>Active holds</h2></div>
+              <span className="gt-section-count">{String(activeHolds.length).padStart(2, "0")}</span>
+            </header>
             {activeHolds.length ? (
-              <div className="grid gap-4">
+              <div className="gt-booking-list">
                 {activeHolds.map((item) => (
-                  <article key={item.id} className="glass-panel grid overflow-hidden rounded-xl sm:grid-cols-[220px_1fr]">
-                    <div className="min-h-40 bg-cover bg-center" style={{ backgroundImage: `url("${artworkFor(item.title)}")` }} />
-                    <div className="flex flex-col justify-between gap-5 p-5 sm:flex-row sm:items-center sm:p-6">
-                      <div>
-                        <p className="eyebrow">{item.city} / {item.venue}</p>
-                        <h3 className="mt-2 font-display text-3xl text-white">{item.title}</h3>
-                        <p className="mt-2 text-xs text-slate-400">{formatDate(item.starts_at)} · {formatTime(item.starts_at)}</p>
-                        <p className="mt-2 font-mono text-[10px] text-slate-500">{item.seats} SEAT{item.seats === 1 ? "" : "S"} / HOLD {item.id.slice(0, 8).toUpperCase()}</p>
-                      </div>
-                      <div className="flex shrink-0 flex-col gap-3 sm:items-end">
-                        <div className="text-xs text-slate-400">Expires in <Countdown expiresAt={item.expires_at} /></div>
-                        <button className="primary-button" disabled={busyId === item.id} onClick={() => confirm(item)}>
-                          {busyId === item.id ? "Confirming…" : "Confirm booking"}
-                        </button>
-                      </div>
+                  <article key={item.id} className="gt-pass-card">
+                    <AdventureArtwork title={item.title} category={item.category} className="gt-pass-art" />
+                    <div className="gt-pass-copy">
+                      <p className="gt-eyebrow">{item.city} · {displayAdventureVenue(item.venue)}</p>
+                      <h3>{item.title}</h3>
+                      <p className="gt-pass-date">{formatDate(item.starts_at)} · {formatTime(item.starts_at)}</p>
+                      <p className="gt-reference">{item.seats} seat{item.seats === 1 ? "" : "s"} · HOLD {item.id.slice(0, 8).toUpperCase()}</p>
+                      {activityPriceLine(item) && (
+                        <p className="gt-pass-price">{activityPriceLine(item)}</p>
+                      )}
                     </div>
-                  </article>
-                ))}
-              </div>
-            ) : <p className="rounded-xl border border-dashed border-white/10 px-5 py-7 text-sm text-slate-500">No active holds. The next experience is one step away.</p>}
-          </section>
-
-          <section>
-            <div className="mb-4 flex items-center justify-between">
-              <h2 className="font-display text-3xl text-white">Confirmed bookings</h2>
-              <span className="font-mono text-xs text-cyan-100">{String(confirmed.length).padStart(2, "0")}</span>
-            </div>
-            {confirmed.length ? (
-              <div className="grid gap-4">
-                {confirmed.map((item) => (
-                  <article key={item.id} className="glass-panel grid overflow-hidden rounded-xl sm:grid-cols-[220px_1fr]">
-                    <div className="min-h-40 bg-cover bg-center" style={{ backgroundImage: `url("${artworkFor(item.title)}")` }} />
-                    <div className="flex flex-col justify-between gap-5 p-5 sm:flex-row sm:items-center sm:p-6">
-                      <div>
-                        <p className="eyebrow">{item.category} / {item.city}</p>
-                        <h3 className="mt-2 font-display text-3xl text-white">{item.title}</h3>
-                        <p className="mt-2 text-xs text-slate-400">{formatDate(item.starts_at)} · {formatTime(item.starts_at)} · {item.venue}</p>
-                        <p className="mt-2 font-mono text-[10px] text-slate-500">BOOKING / {item.id.toUpperCase()}</p>
-                      </div>
-                      <button
-                        className="secondary-button shrink-0"
-                        disabled={busyId === item.id}
-                        onClick={() => cancel(item)}
-                      >
-                        {busyId === item.id ? "Cancelling…" : "Cancel booking"}
+                    <div className="gt-pass-actions">
+                      <p>Expires in <Countdown expiresAt={item.expires_at} /></p>
+                      <button className="gt-button" disabled={busyId === item.id} onClick={() => confirm(item)}>
+                        {busyId === item.id ? "Confirming…" : "Confirm booking"}
                       </button>
                     </div>
                   </article>
                 ))}
               </div>
-            ) : <p className="rounded-xl border border-dashed border-white/10 px-5 py-7 text-sm text-slate-500">Confirmed bookings will appear here.</p>}
+            ) : (
+              <p className="gt-empty-inline">No active holds. Choose an adventure to get started.</p>
+            )}
           </section>
 
-          <section>
-            <div className="mb-4 flex items-center justify-between">
-              <h2 className="font-display text-3xl text-white">The moments between</h2>
-              <span className="font-mono text-xs text-slate-500">{String(inactive.length).padStart(2, "0")}</span>
-            </div>
-            {inactive.length ? (
-              <div className="divide-y divide-white/[0.07] rounded-xl border border-white/[0.08] px-5">
-                {inactive.map((item) => (
-                  <div key={item.id} className="flex flex-col justify-between gap-2 py-4 sm:flex-row sm:items-center">
-                    <div>
-                      <p className="text-sm text-slate-300">{item.title}</p>
-                      <p className="mt-1 text-xs text-slate-600">{formatDate(item.starts_at)} · {item.seats} seat{item.seats === 1 ? "" : "s"}</p>
+          <section className="gt-reservation-section">
+            <header className="gt-section-heading">
+              <div><p className="gt-eyebrow">Your tickets</p><h2>Confirmed bookings</h2></div>
+              <span className="gt-section-count">{String(confirmed.length).padStart(2, "0")}</span>
+            </header>
+            {confirmed.length ? (
+              <div className="gt-booking-list">
+                {confirmed.map((item) => (
+                  <article key={item.id} className="gt-pass-card">
+                    <AdventureArtwork title={item.title} category={item.category} className="gt-pass-art" />
+                    <div className="gt-pass-copy">
+                      <p className="gt-eyebrow">{item.category} · {item.city}</p>
+                      <h3>{item.title}</h3>
+                      <p className="gt-pass-date">{formatDate(item.starts_at)} · {formatTime(item.starts_at)} · {displayAdventureVenue(item.venue)}</p>
+                      <p className="gt-reference">BOOKING · {item.id.toUpperCase()}</p>
+                      {activityPriceLine(item) && (
+                        <p className="gt-pass-price">{activityPriceLine(item)}</p>
+                      )}
+                      {item.event_cancelled_at && (
+                        <p className="gt-refund-status">
+                          Session cancelled by organizer ·{" "}
+                          {item.refund_status === "REQUESTED"
+                            ? "refund request recorded"
+                            : "refund eligible"}
+                        </p>
+                      )}
                     </div>
-                    <span className={`w-fit rounded-full border px-3 py-1 text-[9px] uppercase tracking-[0.16em] ${
-                      item.status === "CANCELLED"
-                        ? "border-white/10 text-slate-500"
-                        : "border-amber-100/15 text-amber-100/65"
-                    }`}>
+                    <div className="gt-pass-actions">
+                      {item.event_cancelled_at ? (
+                        <>
+                          <span className="gt-status-refund">Session cancelled</span>
+                          {item.refund_status === "ELIGIBLE" ? (
+                            <button
+                              className="gt-button"
+                              disabled={busyId === item.id}
+                              onClick={() => void claimRefund(item)}
+                            >
+                              {busyId === item.id ? "Submitting…" : "Claim refund"}
+                            </button>
+                          ) : (
+                            <span className="gt-refund-timeline">
+                              Request recorded · policy target 3–5 business days
+                            </span>
+                          )}
+                        </>
+                      ) : (
+                        <>
+                          <span className="gt-status-confirmed">Confirmed · {item.seats} seat{item.seats === 1 ? "" : "s"}</span>
+                          <button
+                            className="gt-button gt-button-secondary"
+                            disabled={busyId === item.id}
+                            onClick={() => void cancel(item)}
+                          >
+                            {busyId === item.id ? "Cancelling…" : "Cancel booking"}
+                          </button>
+                        </>
+                      )}
+                    </div>
+                  </article>
+                ))}
+              </div>
+            ) : (
+              <p className="gt-empty-inline">Confirmed bookings will appear here.</p>
+            )}
+          </section>
+
+          <section className="gt-reservation-section">
+            <header className="gt-section-heading">
+              <div><p className="gt-eyebrow">Reservation history</p><h2>Expired &amp; cancelled</h2></div>
+              <span className="gt-section-count">{String(inactive.length).padStart(2, "0")}</span>
+            </header>
+            {inactive.length ? (
+              <div className="gt-history-list">
+                {inactive.map((item) => (
+                  <div key={item.id} className="gt-history-row">
+                    <div>
+                      <strong>{item.title}</strong>
+                      <span>{formatDate(item.starts_at)} · {item.seats} seat{item.seats === 1 ? "" : "s"}</span>
+                    </div>
+                    <span className={`gt-status gt-status-${item.status.toLowerCase()}`}>
                       {item.status === "HELD" ? "Expired" : item.status.toLowerCase()}
                     </span>
                   </div>
                 ))}
               </div>
-            ) : <p className="text-sm text-slate-600">Nothing here yet.</p>}
+            ) : (
+              <p className="gt-empty-inline">No past reservations.</p>
+            )}
           </section>
         </div>
       )}

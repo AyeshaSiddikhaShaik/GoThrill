@@ -20,7 +20,7 @@ export function Countdown({ expiresAt }: { expiresAt: string }) {
   const rest = seconds % 60;
 
   return (
-    <span className="font-mono text-sm tabular-nums text-cyan-100" aria-live="off">
+    <span className="gt-countdown font-mono text-sm tabular-nums" aria-live="off">
       {String(minutes).padStart(2, "0")}:{String(rest).padStart(2, "0")}
     </span>
   );
