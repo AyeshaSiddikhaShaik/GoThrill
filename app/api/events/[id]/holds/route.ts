@@ -30,11 +30,17 @@ export async function POST(
   try {
     const ttlSeconds = getHoldTtlSeconds();
     const hold = await withTransaction(async (client) => {
-      const event = await client.query<{ total_capacity: number }>(
-        "SELECT total_capacity FROM events WHERE id = $1",
+      const event = await client.query<{
+        total_capacity: number;
+        cancelled_at: string | null;
+      }>(
+        "SELECT total_capacity, cancelled_at FROM events WHERE id = $1",
         [eventId]
       );
       if (!event.rows[0]) throw new ReservationError(404, "Event not found");
+      if (event.rows[0].cancelled_at) {
+        throw new ReservationError(410, "This session has been cancelled");
+      }
       if (seats > event.rows[0].total_capacity) {
         throw new ReservationError(400, "seats cannot exceed total_capacity");
       }
@@ -44,16 +50,21 @@ export async function POST(
       const inventory = await client.query(
         `UPDATE events
          SET available_seats = available_seats - $1
-         WHERE id = $2 AND available_seats >= $1
+        WHERE id = $2
+          AND cancelled_at IS NULL
+          AND available_seats >= $1
          RETURNING id`,
         [seats, eventId]
       );
       if (inventory.rowCount === 0) {
-        const exists = await client.query(
-          "SELECT 1 FROM events WHERE id = $1",
+        const currentEvent = await client.query<{ cancelled_at: string | null }>(
+         "SELECT cancelled_at FROM events WHERE id = $1",
           [eventId]
         );
-        if (!exists.rows[0]) throw new ReservationError(404, "Event not found");
+        if (!currentEvent.rows[0]) throw new ReservationError(404, "Event not found");
+        if (currentEvent.rows[0].cancelled_at) {
+         throw new ReservationError(410, "This session has been cancelled");
+        }
         throw new ReservationError(409, "Not enough seats available");
       }
 

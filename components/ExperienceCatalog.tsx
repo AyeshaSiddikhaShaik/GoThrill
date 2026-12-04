@@ -1,15 +1,137 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import {
+  AdventureArtwork,
+  adventureActivities,
+  findAdventure,
+  formatRupees,
+  matchesAdventureLocation,
+  type AdventureActivity
+} from "@/components/AdventureArtwork";
 import { EventCard } from "@/components/EventCard";
-import type { Experience } from "@/lib/experience";
+import {
+  isRetiredDemoExperience,
+  priceForExperience,
+  type Experience
+} from "@/lib/experience";
+import { formatDate, formatTime } from "@/lib/experience";
+
+type RegionFilter = "All adventures" | "Water" | "Air" | "Trail";
+const headlines = [
+  "EVERY RIDGE. EVERY BOOKING.",
+  "EVERY RAPID. EVERY BOOKING.",
+  "EVERY PEAK. EVERY BOOKING.",
+  "BOOK THE BOLD STUFF.."
+];
+const heroSlides = adventureActivities.filter((activity) =>
+  ["river-rafting", "ziplining", "paragliding", "bungee-jumping", "scuba-diving"].includes(activity.id)
+);
+
+function ActivityCard({
+  activity,
+  sessions,
+  loading,
+  sessionError
+}: {
+  activity: AdventureActivity;
+  sessions: Experience[];
+  loading: boolean;
+  sessionError: boolean;
+}) {
+  return (
+    <article className="gt-activity-card" id={`activity-${activity.id}`}>
+      <AdventureArtwork title={activity.title} className="gt-activity-art" />
+      <div className="gt-activity-copy">
+        <div className="gt-card-tags">
+          <span className="gt-tag">{activity.region} adventure</span>
+          <span className="gt-location-tag">{activity.location}</span>
+        </div>
+        <h3>{activity.title}</h3>
+        <p className="gt-activity-description">{activity.description}</p>
+        <div className="gt-activity-facts">
+          <span><strong>Indicative duration</strong>{activity.duration}</span>
+          {!sessions.length && (
+            <span>
+              <strong>Listed rate</strong>
+              {formatRupees(activity.pricePerPerson)} / person
+            </span>
+          )}
+        </div>
+        <div className="gt-activity-session-list" aria-live="polite">
+          {loading ? (
+            <p className="gt-session-note">Checking live sessions…</p>
+          ) : sessionError ? (
+            <p className="gt-session-note">Live session status is unavailable.</p>
+          ) : sessions.length ? (
+            sessions.map((session) => {
+              const price = priceForExperience(session);
+              return (
+                <Link
+                  href={`/experiences/${session.id}`}
+                  className="gt-live-session"
+                  key={session.id}
+                >
+                  <span>
+                    <strong>{session.available_seats === 0
+                      ? "Fully booked"
+                      : `${session.available_seats} seats available`}</strong>
+                    <small>{session.city} · {formatDate(session.starts_at)} · {formatTime(session.starts_at)}</small>
+                    {price !== undefined && (
+                      <small>{formatRupees(price)} / person</small>
+                    )}
+                  </span>
+                  <span className="gt-card-arrow" aria-hidden="true">↗</span>
+                </Link>
+              );
+            })
+          ) : (
+            <div className="gt-no-session">
+              <span>No session listed</span>
+              <Link href="/host">Host an event <span aria-hidden="true">→</span></Link>
+            </div>
+          )}
+        </div>
+      </div>
+    </article>
+  );
+}
+
+function matchesSearch(values: string[], query: string): boolean {
+  const normalized = query.trim().toLocaleLowerCase();
+  return !normalized || values.some((value) => value.toLocaleLowerCase().includes(normalized));
+}
 
 export function ExperienceCatalog() {
   const [events, setEvents] = useState<Experience[]>([]);
   const [query, setQuery] = useState("");
-  const [category, setCategory] = useState("All experiences");
+  const [region, setRegion] = useState<RegionFilter>("All adventures");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [headlineIndex, setHeadlineIndex] = useState(0);
+  const [heroSlideIndex, setHeroSlideIndex] = useState(0);
+
+  useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      setHeadlineIndex(3);
+      return;
+    }
+    const timer = window.setInterval(
+      () => setHeadlineIndex((index) => (index + 1) % headlines.length),
+      2800
+    );
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const timer = window.setInterval(
+      () => setHeroSlideIndex((index) => (index + 1) % heroSlides.length),
+      3000
+    );
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -21,14 +143,14 @@ export function ExperienceCatalog() {
           window.location.assign("/login");
           return;
         }
-        if (!response.ok) throw new Error(result.error || "Experiences could not be loaded.");
+        if (!response.ok) throw new Error(result.error || "Live sessions could not be loaded.");
         if (active) {
           setEvents(result.events as Experience[]);
           setError("");
         }
       } catch (cause) {
         if (active) {
-          setError(cause instanceof Error ? cause.message : "Experiences could not be loaded.");
+          setError(cause instanceof Error ? cause.message : "Live sessions could not be loaded.");
         }
       } finally {
         if (active) setLoading(false);
@@ -45,98 +167,187 @@ export function ExperienceCatalog() {
     };
   }, []);
 
-  const categories = useMemo(
-    () => ["All experiences", ...Array.from(new Set(events.map((event) => event.category)))],
-    [events]
+  const visibleActivities = useMemo(
+    () => adventureActivities.filter((activity) =>
+      (region === "All adventures" || activity.region === region) &&
+      matchesSearch(
+        [activity.title, activity.location, activity.region, activity.description],
+        query
+      )
+    ),
+    [query, region]
   );
-  const visible = useMemo(() => {
-    const normalized = query.trim().toLowerCase();
-    return events.filter((event) => {
-      const matchesCategory = category === "All experiences" || event.category === category;
-      const matchesQuery =
-        !normalized ||
-        [event.title, event.subtitle, event.city, event.venue, event.category]
-          .some((value) => value.toLowerCase().includes(normalized));
-      return matchesCategory && matchesQuery;
-    });
-  }, [category, events, query]);
+
+  const activitySessions = useMemo(() => {
+    const sessions = new Map<string, Experience[]>();
+    for (const activity of adventureActivities) sessions.set(activity.id, []);
+    for (const event of events) {
+      const activity = findAdventure(event.title, event.category);
+      if (activity && matchesAdventureLocation(activity, event.city, event.venue)) {
+        sessions.get(activity.id)?.push(event);
+      }
+    }
+    return sessions;
+  }, [events]);
+
+  const otherEvents = useMemo(
+    () => events.filter((event) => {
+      if (region !== "All adventures") return false;
+      if (
+        event.category.toLowerCase() === "demo" ||
+        event.category.toLowerCase().includes("test") ||
+        event.title.toLowerCase().includes("smoke test") ||
+        isRetiredDemoExperience(event.title)
+      ) return false;
+      const activity = findAdventure(event.title, event.category);
+      if (activity) return false;
+      return matchesSearch(
+        [event.title, event.subtitle, event.city, event.venue, event.category],
+        query
+      );
+    }),
+    [events, query, region]
+  );
+  const currentHeroSlide = heroSlides[heroSlideIndex];
 
   return (
-    <main className="page-shell pb-24 pt-12 sm:pt-16">
-      <section className="relative overflow-hidden border-b border-white/[0.09] pb-10 sm:pb-14">
-        <div className="pointer-events-none absolute -right-4 top-0 h-56 w-56 rounded-full bg-cyan-300/[0.06] blur-3xl" />
-        <p className="eyebrow">A collection of elsewhere</p>
-        <div className="mt-4 flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
-          <div className="max-w-3xl">
-            <h1 className="font-display text-5xl leading-[0.98] text-[#f4f2ee] sm:text-7xl">
-              Find your way <span className="text-cyan-100/80">inside.</span>
-            </h1>
-            <p className="mt-5 max-w-xl text-sm leading-7 text-slate-400 sm:text-base">
-              Six fictional worlds of light, sound, and space. Choose a moment, then step through.
-            </p>
-          </div>
-          <div className="flex items-center gap-3 text-xs text-slate-500">
-            <span className="h-px w-8 bg-cyan-100/40" />
-            <span>FICTIONAL DEMO EXPERIENCES</span>
-          </div>
-        </div>
-        <div className="mt-8 grid gap-3 sm:grid-cols-[minmax(220px,1fr)_auto] sm:items-center">
-          <label className="relative block">
-            <span className="sr-only">Search experiences</span>
-            <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-500">⌕</span>
-            <input
-              className="input-dark pl-10"
-              placeholder="Search a place, mood, or city"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-            />
-          </label>
-          <div className="quiet-scrollbar flex gap-2 overflow-x-auto pb-1">
-            {categories.map((item) => (
+    <main className="gt-catalogue">
+      <section className="gt-hero gt-hero-showcase">
+        <div className="gt-hero-slideshow" aria-label="Featured adventure">
+          <AdventureArtwork
+            key={currentHeroSlide.id}
+            title={currentHeroSlide.title}
+            className="gt-hero-slide-art"
+          />
+          <p className="gt-hero-slide-caption">
+            {currentHeroSlide.title} · {currentHeroSlide.location}
+          </p>
+          <div className="gt-hero-slide-indicators" role="group" aria-label="Choose a featured adventure">
+            {heroSlides.map((slide, index) => (
               <button
-                key={item}
-                onClick={() => setCategory(item)}
-                className={`whitespace-nowrap rounded-full border px-4 py-2.5 text-[10px] uppercase tracking-[0.14em] transition ${
-                  category === item
-                    ? "border-cyan-100/35 bg-cyan-100/[0.09] text-cyan-50"
-                    : "border-white/10 text-slate-400 hover:border-white/25 hover:text-slate-200"
-                }`}
-              >
-                {item}
-              </button>
+                type="button"
+                key={slide.id}
+                className={index === heroSlideIndex ? "active" : ""}
+                aria-label={`Show ${slide.title}`}
+                aria-pressed={index === heroSlideIndex}
+                onClick={() => setHeroSlideIndex(index)}
+              />
             ))}
           </div>
+        </div>
+        <div className="gt-hero-copy">
+          <p className="gt-eyebrow"><span /> Ten ways out there · India</p>
+          <p className="gt-hero-rotator" key={headlineIndex} aria-label={headlines[headlineIndex]}>
+            {headlines[headlineIndex]}
+          </p>
+          <h1>Go where<br /><em>you feel alive.</em></h1>
+          <p className="gt-hero-intro">
+            Big air, wild water, open trails. Find your kind of thrill and the
+            place it begins.
+          </p>
+          <a href="#adventures" className="gt-button">
+            Explore adventures <span aria-hidden="true">↓</span>
+          </a>
         </div>
       </section>
 
-      <section className="pt-8">
-        <div className="mb-5 flex items-center justify-between">
-          <p className="eyebrow">Available encounters</p>
-          <p className="font-mono text-[10px] text-slate-500">
-            {loading ? "—" : String(visible.length).padStart(2, "0")} / {String(events.length).padStart(2, "0")}
-          </p>
+      <nav className="gt-adventure-marquee" aria-label="Jump to an adventure">
+        <div className="gt-marquee-track">
+          {[0, 1].map((copy) => (
+            <div className="gt-marquee-group" key={copy} aria-hidden={copy === 1}>
+              {adventureActivities.map((activity) => {
+                const session = activitySessions.get(activity.id)?.[0];
+                return (
+                  <a
+                    className="gt-marquee-item"
+                    href={session ? `/experiences/${session.id}` : `#activity-${activity.id}`}
+                    key={activity.id}
+                    tabIndex={copy === 1 ? -1 : undefined}
+                  >
+                    {activity.title}<span aria-hidden="true"> · </span>
+                  </a>
+                );
+              })}
+            </div>
+          ))}
         </div>
-        {error ? (
-          <div className="glass-panel rounded-xl p-6 text-sm text-rose-200">{error}</div>
-        ) : loading ? (
-          <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-            {Array.from({ length: 6 }, (_, index) => (
-              <div key={index} className="aspect-[1.3] animate-pulse rounded-xl bg-white/[0.035]" />
-            ))}
+      </nav>
+
+      <section className="gt-catalogue-controls" aria-label="Adventure filters">
+        <label className="gt-search">
+          <span aria-hidden="true">⌕</span>
+          <span className="sr-only">Search adventures and locations</span>
+          <input
+            placeholder="Search an adventure or location"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+        </label>
+        <div className="gt-filter-list" aria-label="Filter by adventure type">
+          {(["All adventures", "Water", "Air", "Trail"] as const).map((item) => (
+            <button
+              key={item}
+              onClick={() => setRegion(item)}
+              className={region === item ? "active" : ""}
+              aria-pressed={region === item}
+            >
+              {item}
+            </button>
+          ))}
+        </div>
+      </section>
+
+      <section className="gt-section" id="adventures">
+        <header className="gt-section-heading">
+          <div>
+            <p className="gt-eyebrow">The GoThrill guide</p>
+            <h2>Ten ways to get out there.</h2>
           </div>
-        ) : visible.length ? (
-          <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-            {visible.map((event) => <EventCard key={event.id} event={event} />)}
-          </div>
-        ) : (
-          <div className="glass-panel rounded-xl px-6 py-14 text-center">
-            <h2 className="font-display text-3xl text-slate-100">Nothing in this corner of the world.</h2>
-            <p className="mt-3 text-sm text-slate-400">Try a different search or category.</p>
+          <p className="gt-section-count">{String(visibleActivities.length).padStart(2, "0")} activities</p>
+        </header>
+        {error && <p role="status" className="gt-notice">{error} Activity guides remain available below.</p>}
+        <div className="gt-activity-grid">
+          {visibleActivities.map((activity) => (
+            <ActivityCard
+              key={activity.id}
+              activity={activity}
+              sessions={activitySessions.get(activity.id) ?? []}
+              loading={loading}
+              sessionError={Boolean(error)}
+            />
+          ))}
+        </div>
+        {!visibleActivities.length && (
+          <div className="gt-empty">
+            <h3>No adventures match that search.</h3>
+            <p>Try a different activity or location.</p>
           </div>
         )}
+        <p className="gt-catalogue-disclaimer">
+          Listed rates and durations are guidance only, not operator quotes. Confirm current details
+          with the operator. Live availability appears only for sessions returned by the event service.
+        </p>
       </section>
-      <footer className="mt-14 border-t border-white/[0.08] pt-5 text-[10px] uppercase tracking-[0.18em] text-slate-600">
-        VEIL / GO BEYOND THE ORDINARY / FICTIONAL DEMO
+
+      {otherEvents.length > 0 && (
+        <section className="gt-section gt-other-events">
+          <header className="gt-section-heading">
+            <div>
+              <p className="gt-eyebrow">From the current event service</p>
+              <h2>Other published experiences.</h2>
+            </div>
+            <p className="gt-section-count">{String(otherEvents.length).padStart(2, "0")} listings</p>
+          </header>
+          <div className="gt-event-grid">
+            {otherEvents.map((event) => <EventCard key={event.id} event={event} />)}
+          </div>
+        </section>
+      )}
+
+      <footer className="gt-footer">
+        <span>GoThrill</span>
+        <span>Book the bold stuff..</span>
+        <span>Discover · Plan · Get out there</span>
       </footer>
     </main>
   );

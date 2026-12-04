@@ -1,11 +1,20 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import {
+  AdventureArtwork,
+  displayAdventureVenue,
+  findAdventure,
+  formatRupees
+} from "@/components/AdventureArtwork";
 import { Countdown } from "@/components/Countdown";
-import type { Experience } from "@/lib/experience";
-import { artworkFor, formatDate, formatTime } from "@/lib/experience";
+import {
+  formatDate,
+  formatTime,
+  priceForExperience,
+  type Experience
+} from "@/lib/experience";
 
 type Hold = {
   id: string;
@@ -19,6 +28,7 @@ type ApiBody = {
   event?: Experience;
   hold?: Hold;
   booking?: { id: string };
+  reservations?: (Hold & { event_id: string })[];
 };
 
 type ApiResult = {
@@ -42,9 +52,9 @@ function idempotencyKey(holdId: string): string {
 }
 
 export function ExperienceDetail({ id }: { id: string }) {
-  const router = useRouter();
   const [event, setEvent] = useState<Experience | null>(null);
   const [hold, setHold] = useState<Hold | null>(null);
+  const [authenticated, setAuthenticated] = useState<boolean | null>(null);
   const [seats, setSeats] = useState(1);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<"hold" | "confirm" | null>(null);
@@ -53,10 +63,6 @@ export function ExperienceDetail({ id }: { id: string }) {
 
   async function loadEvent() {
     const result = await request(`/api/events/${id}`);
-    if (result.response.status === 401) {
-      router.replace("/login");
-      return;
-    }
     if (!result.response.ok) {
       setMessage(result.data.error || "This experience could not be found.");
       return;
@@ -66,50 +72,70 @@ export function ExperienceDetail({ id }: { id: string }) {
 
   useEffect(() => {
     let active = true;
-    Promise.all([
-      request(`/api/events/${id}`),
-      request("/api/me/reservations")
-    ])
-      .then(([result, bookingResult]) => {
+    async function load() {
+      try {
+        const [result, sessionResult] = await Promise.all([
+          request(`/api/events/${id}`),
+          request("/api/auth/me")
+        ]);
         if (!active) return;
-        if (result.response.status === 401) {
-          router.replace("/login");
-          return;
-        }
         if (!result.response.ok) {
           setMessage(result.data.error || "This experience could not be found.");
+        } else if (result.data.event) {
+          setEvent(result.data.event);
+        }
+
+        if (sessionResult.response.status === 401) {
+          setAuthenticated(false);
           return;
         }
-        if (result.data.event) setEvent(result.data.event);
+        if (!sessionResult.response.ok) {
+          setMessage(sessionResult.data.error || "Your sign-in status could not be checked.");
+          return;
+        }
+
+        setAuthenticated(true);
+        const bookingResult = await request("/api/me/reservations");
+        if (!active) return;
         if (bookingResult.response.status === 401) {
-          router.replace("/login");
+          setAuthenticated(false);
           return;
         }
-        if (bookingResult.response.ok) {
-          const currentHold = (
-            bookingResult.data as { reservations?: (Hold & { event_id: string })[] }
-          ).reservations?.find(
+        if (!bookingResult.response.ok) {
+          setMessage(bookingResult.data.error || "Your current holds could not be loaded.");
+          return;
+        }
+        const currentHold = bookingResult.data.reservations?.find(
             (reservation) =>
               reservation.event_id === id &&
               reservation.status === "HELD" &&
               Date.parse(reservation.expires_at) > Date.now()
           );
-          if (currentHold) {
-            setHold(currentHold);
-            setSeats(currentHold.seats);
-          }
+        if (currentHold) {
+          setHold(currentHold);
+          setSeats(currentHold.seats);
         }
-      })
-      .catch(() => {
+      } catch {
         if (active) setMessage("Connection interrupted. Please try again.");
-      })
-      .finally(() => {
+      } finally {
         if (active) setLoading(false);
-      });
+      }
+    }
+
+    void load();
     return () => {
       active = false;
     };
-  }, [id, router]);
+  }, [id]);
+
+  useEffect(() => {
+    if (!event || hold) return;
+    setSeats((current) =>
+      event.available_seats > 0
+        ? Math.min(current, event.available_seats)
+        : 1
+    );
+  }, [event?.available_seats, hold]);
 
   useEffect(() => {
     let active = true;
@@ -117,10 +143,10 @@ export function ExperienceDetail({ id }: { id: string }) {
       request(`/api/events/${id}`)
         .then((result) => {
           if (!active) return;
-          if (result.response.status === 401) {
-            router.replace("/login");
-          } else if (result.response.ok && result.data.event) {
+          if (result.response.ok && result.data.event) {
             setEvent(result.data.event);
+          } else if (!result.response.ok) {
+            setMessage(result.data.error || "Live availability could not be refreshed.");
           }
         })
         .catch(() => {
@@ -132,7 +158,7 @@ export function ExperienceDetail({ id }: { id: string }) {
       active = false;
       window.clearInterval(timer);
     };
-  }, [id, router]);
+  }, [id]);
 
   async function placeHold() {
     setBusy("hold");
@@ -145,6 +171,7 @@ export function ExperienceDetail({ id }: { id: string }) {
         body: JSON.stringify({ seats })
       });
       if (result.response.status === 401) {
+        setAuthenticated(false);
         setMessage("Your session has ended. Sign in again to hold seats.");
         return;
       }
@@ -185,6 +212,7 @@ export function ExperienceDetail({ id }: { id: string }) {
         method: "POST"
       });
       if (result.response.status === 401) {
+        setAuthenticated(false);
         setMessage("Your session has ended. Sign in again to confirm.");
         return;
       }
@@ -219,116 +247,128 @@ export function ExperienceDetail({ id }: { id: string }) {
 
   if (loading) {
     return (
-      <main className="page-shell py-16">
-        <div className="aspect-[2/1] animate-pulse rounded-xl bg-white/[0.04]" />
+      <main className="gt-detail gt-detail-loading">
+        <div className="gt-loading-art" aria-label="Loading experience details" />
       </main>
     );
   }
   if (!event) {
     return (
-      <main className="page-shell py-20">
-        <p role="alert" className="text-rose-200">{message || "Experience unavailable."}</p>
-        <Link href="/" className="secondary-button mt-6">Back to experiences</Link>
+      <main className="gt-detail gt-empty">
+        <p role="alert">{message || "Experience unavailable."}</p>
+        <Link href="/" className="gt-button gt-button-secondary">Back to adventures</Link>
       </main>
     );
   }
 
   const isExpired = hold ? Date.parse(hold.expires_at) <= Date.now() : false;
   const noSeats = event.available_seats < 1;
+  const activity = findAdventure(event.title, event.category);
+  const price = priceForExperience(event);
+  const displayedSeats = hold?.seats ?? Math.min(seats, event.available_seats);
 
   return (
-    <main className="page-shell pb-24 pt-8 sm:pt-12">
-      <Link href="/" className="mb-6 inline-flex text-xs text-slate-400 transition hover:text-cyan-100">
-        <span aria-hidden="true" className="mr-2">←</span> All experiences
+    <main className="gt-detail">
+      <Link href="/experiences" className="gt-back-link">
+        <span aria-hidden="true">←</span> All adventures
       </Link>
-      <div className="grid gap-8 lg:grid-cols-[1.35fr_0.65fr]">
-        <article className="overflow-hidden rounded-2xl border border-white/[0.09] bg-[#090d15]">
-          <div
-            className="relative aspect-[1.55] min-h-64 bg-cover bg-center sm:aspect-[1.8]"
-            style={{ backgroundImage: `url("${artworkFor(event.title)}")` }}
-            role="img"
-            aria-label={`Architectural light artwork for ${event.title}`}
-          >
-            <div className="absolute inset-0 bg-gradient-to-t from-[#090d15] via-transparent to-black/10" />
-            <span className="absolute left-6 top-6 rounded-full border border-white/15 bg-black/35 px-3 py-1.5 text-[10px] uppercase tracking-[0.17em] text-slate-100 backdrop-blur-md">
-              {event.category}
-            </span>
-            <p className="absolute bottom-5 left-6 font-mono text-[10px] tracking-[0.2em] text-cyan-50/80">
-              EXPERIENCE / {event.id.slice(0, 8).toUpperCase()}
-            </p>
+      <div className="gt-detail-layout">
+        <article className="gt-detail-card">
+          <div className="gt-detail-hero">
+            <AdventureArtwork title={event.title} category={event.category} />
+            <span className="gt-tag gt-detail-category">{event.category}</span>
+            <p className="gt-reference">SESSION · {event.id.slice(0, 8).toUpperCase()}</p>
           </div>
-          <div className="px-6 pb-8 sm:px-10 sm:pb-10">
-            <p className="eyebrow">{event.city} <span className="text-slate-600">/</span> {event.venue}</p>
-            <h1 className="mt-4 max-w-3xl font-display text-5xl leading-[0.98] text-[#f3f1ec] sm:text-7xl">
-              {event.title}
-            </h1>
-            <p className="mt-4 text-base text-cyan-50/75">{event.subtitle}</p>
-            <p className="mt-7 max-w-2xl whitespace-pre-line text-sm leading-7 text-slate-400">
-              {event.description || event.subtitle}
-            </p>
-            <div className="mt-9 grid gap-5 border-t border-white/[0.08] pt-6 sm:grid-cols-3">
+          <div className="gt-detail-copy">
+            <p className="gt-eyebrow">{event.city} <span aria-hidden="true">/</span> {displayAdventureVenue(event.venue)}</p>
+            <h1>{event.title}</h1>
+            <p className="gt-detail-subtitle">{event.subtitle}</p>
+            <p className="gt-detail-description">{event.description || event.subtitle}</p>
+            <div className="gt-detail-facts">
               <div>
-                <p className="eyebrow">Date</p>
-                <p className="mt-2 text-sm text-slate-200">{formatDate(event.starts_at)}</p>
+                <span>Date</span>
+                <strong>{formatDate(event.starts_at)}</strong>
               </div>
               <div>
-                <p className="eyebrow">Entry time · UTC</p>
-                <p className="mt-2 font-mono text-sm text-slate-200">{formatTime(event.starts_at)}</p>
+                <span>Start time · UTC</span>
+                <strong>{formatTime(event.starts_at)}</strong>
               </div>
               <div>
-                <p className="eyebrow">Location</p>
-                <p className="mt-2 text-sm text-slate-200">{event.venue}, {event.city}</p>
+                <span>Location</span>
+                <strong>{displayAdventureVenue(event.venue)}, {event.city}</strong>
+              </div>
+              <div>
+                <span>Indicative duration</span>
+                <strong>{activity?.duration ?? "Confirm with the operator"}</strong>
               </div>
             </div>
+            {activity && (
+              <p className="gt-price-disclaimer">
+                Listed rate and indicative duration; confirm current details with the operator.
+              </p>
+            )}
           </div>
         </article>
 
-        <aside className="h-fit lg:sticky lg:top-32">
-          <div className="glass-panel rounded-2xl p-6 sm:p-7">
-            <p className="eyebrow">Your passage</p>
-            <div className="mt-5 flex items-end justify-between border-b border-white/[0.08] pb-5">
-              <div>
-                <p className="font-display text-4xl text-white">{event.available_seats}</p>
-                <p className="mt-1 text-xs text-slate-500">seats remaining</p>
-              </div>
-              <p className="font-mono text-xs text-slate-500">
-                OF {String(event.total_capacity).padStart(2, "0")}
-              </p>
+        <aside className="gt-booking-console">
+          <p className="gt-eyebrow">Live session availability</p>
+          <div className="gt-seat-summary">
+            <div>
+              <strong>{event.available_seats}</strong>
+              <span>seats available</span>
             </div>
+            <p>{event.total_capacity} total</p>
+          </div>
 
-            {bookingId && (
-              <div className="mt-5 rounded-lg border border-emerald-200/20 bg-emerald-100/[0.05] p-4">
-                <p className="text-sm text-emerald-100">Booking confirmed</p>
-                <p className="mt-2 break-all font-mono text-[10px] text-emerald-100/60">{bookingId}</p>
-                <Link href="/reservations" className="mt-3 inline-block text-xs text-cyan-100 underline underline-offset-4">
-                  View my bookings
+          {price !== undefined && (
+            <div className="gt-price-estimate">
+              <span>
+                {formatRupees(price)} <small>per person</small>
+              </span>
+              {displayedSeats > 1 && (
+                <strong>
+                  {formatRupees(price * displayedSeats)}
+                  <small> estimate for {displayedSeats} seats</small>
+                </strong>
+              )}
+            </div>
+          )}
+
+            {bookingId && authenticated && (
+              <div className="gt-confirmed-ticket" role="status">
+                <span>Booking confirmed</span>
+                <strong className="gt-reference">{bookingId}</strong>
+                <Link href="/reservations">
+                  View my bookings <span aria-hidden="true">→</span>
                 </Link>
               </div>
             )}
 
-            {hold ? (
-              <div className="mt-5 rounded-xl border border-cyan-100/20 bg-cyan-100/[0.045] p-4">
-                <div className="flex items-center justify-between">
-                  <p className="text-xs uppercase tracking-[0.14em] text-cyan-50">Seats held</p>
-                  <span className="font-mono text-sm text-cyan-50">{hold.seats}</span>
+            {authenticated ? hold ? (
+              <div className="gt-hold-panel">
+                <div className="gt-hold-row">
+                  <span>Requested seats held</span>
+                  <strong>{hold.seats}</strong>
                 </div>
-                <div className="mt-4 flex items-center justify-between border-t border-cyan-50/10 pt-4">
-                  <span className="text-xs text-slate-400">Time remaining</span>
+                {price !== undefined && hold.seats > 1 && (
+                  <p className="gt-booking-price">
+                    Total estimate: {formatRupees(price * hold.seats)}
+                  </p>
+                )}
+                <div className="gt-hold-row">
+                  <span>Hold expires in</span>
                   <Countdown expiresAt={hold.expires_at} />
                 </div>
-                <p className="mt-3 break-all font-mono text-[9px] leading-5 text-slate-600">
-                  HOLD / {hold.id}
-                </p>
+                <p className="gt-reference">HOLD · {hold.id}</p>
                 <button
-                  className="primary-button mt-4 w-full"
+                  className="gt-button gt-button-full"
                   disabled={busy !== null || isExpired}
                   onClick={confirmHold}
                 >
                   {busy === "confirm" ? "Confirming…" : isExpired ? "Hold expired" : "Confirm booking"}
-                  <span aria-hidden="true">→</span>
                 </button>
                 <button
-                  className="mt-4 w-full text-center text-xs text-slate-500 hover:text-slate-200"
+                  className="gt-text-button"
                   onClick={() => setHold(null)}
                   disabled={busy !== null}
                 >
@@ -337,43 +377,51 @@ export function ExperienceDetail({ id }: { id: string }) {
               </div>
             ) : (
               <>
-                <label className="mt-6 block text-xs text-slate-400">
-                  Number of seats
+                <label className="gt-seat-select">
+                  Requested seat quantity
                   <select
-                    className="input-dark mt-2"
+                    className="gt-input"
                     value={seats}
                     onChange={(change) => setSeats(Number(change.target.value))}
                     disabled={noSeats}
                   >
-                    {Array.from(
-                      { length: Math.min(8, event.available_seats) },
-                      (_, index) => index + 1
-                    ).map((count) => (
-                      <option key={count} value={count}>{count} {count === 1 ? "seat" : "seats"}</option>
-                    ))}
+                    {noSeats ? (
+                      <option value={1}>No seats available</option>
+                    ) : (
+                      Array.from({ length: event.available_seats }, (_, index) => index + 1).map((count) => (
+                        <option key={count} value={count}>{count} {count === 1 ? "seat" : "seats"}</option>
+                      ))
+                    )}
                   </select>
                 </label>
-                <button className="primary-button mt-4 w-full" onClick={placeHold} disabled={busy !== null || noSeats}>
+                <button className="gt-button gt-button-full" onClick={placeHold} disabled={busy !== null || noSeats}>
                   {busy === "hold" ? "Holding seats…" : busy === "confirm" ? "Updating availability…" : noSeats ? "Fully reserved" : "Hold seats"}
-                  {!noSeats && <span aria-hidden="true">→</span>}
                 </button>
-                <p className="mt-4 text-center text-[10px] leading-5 text-slate-500">
-                  A timed hold reserves these seats. Confirm before it expires.
+                <p className="gt-booking-hint">
+                  A temporary hold reserves these seats. Confirm before the countdown ends.
                 </p>
               </>
+            ) : (
+              <div className="gt-signin-booking">
+                <p>
+                  {authenticated === false
+                    ? "Sign in to select seats and place a timed hold."
+                    : "Your sign-in status could not be verified yet."}
+                </p>
+                <Link href="/login" className="gt-button gt-button-full">
+                  Sign in to book <span aria-hidden="true">→</span>
+                </Link>
+              </div>
             )}
 
             {message && (
-              <p role="status" className="mt-5 rounded-lg border border-white/[0.08] bg-black/20 px-3 py-3 text-xs leading-5 text-slate-300">
+              <p role="status" className="gt-notice">
                 {message}
               </p>
             )}
-          </div>
-          <p className="mt-4 px-2 text-center text-[9px] uppercase tracking-[0.16em] text-slate-600">
-            A fictional VEIL demonstration experience
-          </p>
         </aside>
       </div>
+      <p className="gt-detail-footnote">Session details are shown as supplied by the event listing.</p>
     </main>
   );
 }

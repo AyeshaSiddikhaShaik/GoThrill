@@ -1,4 +1,4 @@
-import { currentUserId } from "@/lib/auth";
+import { currentUserId, currentUserRole } from "@/lib/auth";
 import { withTransaction } from "@/lib/db";
 import { releaseExpiredHolds } from "@/lib/events";
 import { jsonError, readJsonObject, reportServerError } from "@/lib/http";
@@ -6,6 +6,9 @@ import { jsonError, readJsonObject, reportServerError } from "@/lib/http";
 export async function POST(request: Request): Promise<Response> {
   const userId = await currentUserId();
   if (!userId) return jsonError("Authentication required", 401);
+  if ((await currentUserRole()) !== "ORGANIZER") {
+    return jsonError("Organizer access required", 403);
+  }
 
   const body = await readJsonObject(request);
   if (!body) return jsonError("Request body must be a JSON object", 400);
@@ -25,6 +28,17 @@ export async function POST(request: Request): Promise<Response> {
       : "New York";
   const startsAt = typeof body.starts_at === "string" ? new Date(body.starts_at) : null;
   const capacity = body.total_capacity;
+  let priceInr: number | null = null;
+  if (body.price_inr !== undefined && body.price_inr !== null) {
+    if (
+      typeof body.price_inr !== "number" ||
+      !Number.isInteger(body.price_inr) ||
+      body.price_inr < 0
+    ) {
+      return jsonError("price_inr must be a non-negative integer", 400);
+    }
+    priceInr = body.price_inr;
+  }
 
   if (!title || title.length > 120) {
     return jsonError("Title is required and must be at most 120 characters", 400);
@@ -57,10 +71,11 @@ export async function POST(request: Request): Promise<Response> {
       client.query(
         `INSERT INTO events
           (organizer_id, title, subtitle, description, category, venue, city,
-           total_capacity, available_seats, starts_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8, $9)
+           total_capacity, available_seats, price_inr, starts_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8, $9, $10)
          RETURNING id, organizer_id, title, subtitle, description, category,
-                   venue, city, total_capacity, available_seats, starts_at, created_at`,
+                   venue, city, total_capacity, available_seats, price_inr,
+                   starts_at, created_at`,
         [
           userId,
           title,
@@ -70,6 +85,7 @@ export async function POST(request: Request): Promise<Response> {
           venue,
           city,
           capacity,
+          priceInr,
           startsAt.toISOString()
         ]
       )
@@ -86,8 +102,10 @@ export async function GET(): Promise<Response> {
       await releaseExpiredHolds(client);
       const result = await client.query(
         `SELECT id, organizer_id, title, subtitle, description, category,
-                venue, city, total_capacity, available_seats, starts_at, created_at
+                venue, city, total_capacity, available_seats, price_inr,
+                starts_at, created_at
          FROM events
+        WHERE cancelled_at IS NULL
          ORDER BY starts_at ASC`
       );
       return result.rows;

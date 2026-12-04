@@ -8,27 +8,72 @@ export type Experience = {
   city: string;
   total_capacity: number;
   available_seats: number;
+  price_inr?: number | null;
   starts_at: string;
 };
 
-const demoArtwork = [
-  "Submerged Light Cathedral",
-  "Mirror Horizon Chamber",
-  "Bioluminescent Tide Vault",
-  "Zero-Gravity Sound Pavilion",
-  "Prismatic Fog Sanctuary",
-  "Obsidian Sky Observatory"
+export const presetAdventurePrices: Readonly<Record<string, number>> = {
+  "river rafting": 1000,
+  "bungee jumping": 3550,
+  ziplining: 1600,
+  "scuba diving": 3500,
+  paragliding: 3000,
+  "atv ride": 499,
+  "tandem skydiving": 35000,
+  "cliff jumping": 1099,
+  canyoning: 1099,
+  "sea kayaking": 599,
+  "ridge trek": 9000
+};
+
+const adventureArtwork: Array<[string, string]> = [
+  ["river rafting", "/art/river-rafting.jpeg"],
+  ["bungee jumping", "/art/bungee-jumping.jpeg"],
+  ["ziplining", "/art/ziplining.png"],
+  ["scuba diving", "/art/scuba-diving.png"],
+  ["paragliding", "/art/paragliding.png"],
+  ["atv ride", "/art/atv-ride.png"],
+  ["tandem skydiving", "/art/tandem-skydiving.jpg"],
+  ["cliff jumping", "/art/cliff-jumping.jpeg"],
+  ["canyoning", "/art/cliff-jumping.jpeg"],
+  ["sea kayaking", "/art/sea-kayaking.png"],
+  ["ridge trek", "/art/ridge-trek.png"]
 ];
 
-export function artworkFor(title: string): string {
-  const index = demoArtwork.indexOf(title);
-  if (index >= 0) return `/art/veil-${index + 1}.svg`;
+const retiredDemoTitles = new Set([
+  "submerged light cathedral",
+  "mirror horizon chamber",
+  "bioluminescent tide vault",
+  "zero-gravity sound pavilion",
+  "prismatic fog sanctuary",
+  "obsidian sky observatory"
+]);
 
-  const hash = Array.from(title).reduce(
-    (value, character) => (value * 31 + character.charCodeAt(0)) >>> 0,
-    7
+export function artworkFor(title: string): string {
+  const normalizedTitle = title.trim().toLowerCase();
+  return adventureArtwork.find(([name]) => normalizedTitle.includes(name))?.[1] ??
+    "/art/adventure-explore.svg";
+}
+
+export function isRetiredDemoExperience(title: string): boolean {
+  return retiredDemoTitles.has(title.trim().toLowerCase());
+}
+
+export function priceForExperience(
+  experience: Pick<Experience, "title" | "category" | "price_inr">
+): number | undefined {
+  if (experience.price_inr !== null && experience.price_inr !== undefined) {
+    return experience.price_inr;
+  }
+
+  const normalized = `${experience.title} ${experience.category}`
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+  const preset = Object.entries(presetAdventurePrices).find(([name]) =>
+    normalized.includes(name)
   );
-  return `/art/veil-${(hash % 6) + 1}.svg`;
+  return preset?.[1];
 }
 
 export function formatDate(value: string): string {
