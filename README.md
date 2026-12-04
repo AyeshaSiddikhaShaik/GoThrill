@@ -1,15 +1,18 @@
-# VEIL — GO BEYOND THE ORDINARY
+# GoThrill — Book the bold stuff..
 
-VEIL is a fictional timed-entry reservation platform for immersive light,
-spatial, and sensory experiences, built for the Snovasys Fresher Hiring
-Challenge 2026. Experiences, venues, and demo account data are fictional.
+GoThrill is a timed-entry adventure reservation demo built for the Snovasys
+Fresher Hiring Challenge 2026. Its catalog features ten India-based outdoor
+activities, local artwork, live event availability, and a PostgreSQL-backed
+reservation flow. Activity rates and durations shown in the catalog are
+indicative examples, not operator quotes. Organizers may optionally add a
+per-person `price_inr` listing; it is informational and does not process payment.
 
 ## Stack
 
 - Next.js App Router, React, TypeScript, and Tailwind CSS
-- PostgreSQL with explicit transactions
+- PostgreSQL with explicit SQL transactions
 - Signed HTTP-only session cookies and bcrypt password hashing
-- Six original local SVG installation artworks
+- Local GoThrill adventure artwork; no paid AI or image service is required
 
 ## Local setup
 
@@ -21,30 +24,42 @@ Requirements: Node.js 20.9 or newer and a PostgreSQL database.
    with SSL enabled.
 4. Set `SESSION_SECRET` to a private random value of at least 32 characters.
 5. Apply the idempotent schema with `npm run db:schema`.
-6. Seed demo data with `npm run seed`.
+6. Seed the demo account and ten adventure sessions with `npm run seed`.
 7. Start the server with `npm run dev`.
 
-The demo account is **explorer@veil.example** / **VeilExplorer2026!**. The seed
-command creates this account and six fictional experiences. It is safe to run
-again: matching events keep their capacity, availability, start times, and
-reservations; only descriptive metadata is refreshed.
+The demo account is `explorer@veil.example` / `VeilExplorer2026!`. Sign in
+manually; the login form does not autofill demo credentials. The account is an
+Adventure Explorer and can browse and book but cannot publish events.
 
-## Frontend routes
+The seed is safe to rerun. Matching GoThrill events keep their capacity,
+availability, start times, and reservations; descriptive fields are refreshed.
+Retired VEIL events are removed only when they have no unexpired holds or
+confirmed bookings. Events with active holds or confirmed bookings are retained.
+
+## Account roles and pages
+
+Choose **Adventure Explorer** or **Organizer** on the sign-in/sign-up card.
+The selected role is stored on the account and included in the signed session.
+Existing accounts receive the `EXPLORER` default when the schema is applied.
 
 | Route | Purpose |
 |---|---|
-| `/login` | Sign in or create an account; includes a demo-account autofill |
-| `/` | Authenticated experiences catalogue with search and category filters |
-| `/experiences/{id}` | Experience details, timed seat hold, countdown, and confirmation |
-| `/reservations` | Current user's active holds, confirmed bookings, and history |
-| `/host` | Authenticated event creation with capacity, venue, date, and description |
+| `/login` | Sign in or create an Explorer or Organizer account |
+| `/` | Authenticated home catalogue |
+| `/experiences` | Public adventure catalog with locations and live sessions |
+| `/experiences/{id}` | Public details; signed-in users can hold and confirm seats |
+| `/reservations` | The signed-in user's active holds, tickets, and booking history |
+| `/host` | Organizer-only session creation and hosted-session dashboard |
 
-Protected pages redirect unauthenticated visitors to `/login`. After sign-in or
-sign-up, a short, skippable threshold animation welcomes the user into the
-catalogue; reduced-motion preferences are respected.
+Explorers can browse public listings, hold and confirm available seats, and
+manage their own bookings. Organizers can do the same and can also publish
+sessions with a fixed seat capacity, venue, date, and description. The host
+page and event-creation API both require an Organizer session. Newly published
+sessions are returned by the public event API and appear in the catalog.
 
-All six artworks are local files in `public/art/veil-1.svg` through
-`public/art/veil-6.svg`; no external image service or WebGL dependency is used.
+The UI always sends the selected role. For backward compatibility with the
+existing API smoke client, signup API requests that omit `role` are treated as
+Organizer signups; new clients should always send `EXPLORER` or `ORGANIZER`.
 
 ## API
 
@@ -52,10 +67,10 @@ All six artworks are local files in `public/art/veil-1.svg` through
 |---|---|---|---|
 | GET | `/api/health` | Public | Check database connectivity |
 | POST | `/api/auth/signup` | Public | Create an account and start a session |
-| POST | `/api/auth/login` | Public | Start a session |
+| POST | `/api/auth/login` | Public | Authenticate and start a role-bearing session |
 | POST | `/api/auth/logout` | Public | Clear the session cookie |
-| GET | `/api/auth/me` | Session | Return the authenticated user |
-| POST | `/api/events` | Session | Create an event |
+| GET | `/api/auth/me` | Session | Return the authenticated user and role |
+| POST | `/api/events` | Organizer session | Create a fixed-capacity event |
 | GET | `/api/events` | Public | List events and live availability |
 | GET | `/api/events/{id}` | Public | Read event and reconciled inventory |
 | POST | `/api/events/{id}/holds` | Session | Atomically hold seats |
@@ -64,11 +79,9 @@ All six artworks are local files in `public/art/veil-1.svg` through
 | GET | `/api/me/reservations` | Session | List the current user's reservations |
 
 Event creation accepts `title`, `subtitle`, `category`, `total_capacity`, and
-`starts_at`; `description`, `venue`, and `city` are also supported. Existing
-event creation clients retain their original required fields. Database schema
-migrations add metadata columns with defaults, and inventory remains protected
-by the existing capacity checks and transactional reservation lifecycle.
-
+`starts_at`; `description`, `venue`, and `city` are also supported.
+`price_inr` is an optional non-negative integer and may be left `NULL` when a
+rate is not listed. No payment or checkout fields are supported.
 `HOLD_TTL_SECONDS` optionally configures the hold duration (default `120`).
 
 ## Reservation guarantees
@@ -84,19 +97,23 @@ by the existing capacity checks and transactional reservation lifecycle.
 - **G5 — Reconciliation:** `total_capacity = available_seats +
   active_held_seats + confirmed_seats`.
 
+The role and optional `events.price_inr` migrations are additive; reservation
+tables, inventory constraints, indexes, and transaction logic remain unchanged.
+
 ## Verification
 
-Start the app with `npm run dev`, then run:
+With the configured PostgreSQL database available, run:
 
 ```powershell
+npm run db:schema
 npm run seed
-npm run test:smoke
-npm run test:reservation
-npm test
 npx tsc --noEmit
+npm test
 npm run build
+git diff --check
 ```
 
-The integration suites require the configured PostgreSQL database and a
-running local server. The reservation suite shortens only its own test hold to
-exercise expiry and cleans up its temporary users and events.
+`npm test` runs the smoke test and the reservation integration suite covering
+G1–G5. Both suites require `DATABASE_URL`; the smoke test also requires the
+local server to be running. Reservation tests clean up their temporary
+accounts and events.
