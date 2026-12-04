@@ -5,73 +5,115 @@ import pg from "pg";
 const { Pool } = pg;
 const DEMO_EMAIL = "explorer@veil.example";
 const DEMO_PASSWORD = "VeilExplorer2026!";
+const legacySeedTitles = [
+  "Submerged Light Cathedral",
+  "Mirror Horizon Chamber",
+  "Bioluminescent Tide Vault",
+  "Zero-Gravity Sound Pavilion",
+  "Prismatic Fog Sanctuary",
+  "Obsidian Sky Observatory"
+];
 
 const experiences = [
   {
-    title: "Submerged Light Cathedral",
-    subtitle: "A slow descent into liquid radiance",
-    description:
-      "Walk beneath suspended planes of blue light as they ripple like water across a vaulted, silent room.",
-    category: "Light installation",
-    venue: "The Serein Hall",
-    city: "Reykjavik",
+    title: "River Rafting",
+    subtitle: "Whitewater rafting in the Himalayan foothills",
+    description: "A guided river rafting session in the Rishikesh area. Confirm route, operator, inclusions, and safety details before booking.",
+    category: "River Rafting",
+    venue: "Rishikesh",
+    city: "Uttarakhand",
     capacity: 24,
     daysAhead: 12
   },
   {
-    title: "Mirror Horizon Chamber",
-    subtitle: "Where the room forgets its edges",
-    description:
-      "A mirrored horizon folds one quiet chamber into an endless dusk of silver, indigo, and reflected stars.",
-    category: "Spatial installation",
-    venue: "North Glass Annex",
-    city: "Copenhagen",
+    title: "Bungee Jumping",
+    subtitle: "Take the leap in the Rishikesh valley",
+    description: "A bungee jumping session near Shivpuri or Mohan Chatti. Confirm operator, jump height, safety requirements, and inclusions before booking.",
+    category: "Bungee Jumping",
+    venue: "Shivpuri / Mohan Chatti",
+    city: "Rishikesh",
     capacity: 18,
     daysAhead: 16
   },
   {
-    title: "Bioluminescent Tide Vault",
-    subtitle: "Follow the glow beneath the surface",
-    description:
-      "Soft, living color gathers and disperses around you in an imagined underwater passage shaped by sound.",
-    category: "Sensory environment",
-    venue: "Tidal Works",
-    city: "Lisbon",
+    title: "Ziplining",
+    subtitle: "Fly across a Rajasthan landscape",
+    description: "A ziplining session in the Neemrana or Jodhpur area. Confirm course, operator, eligibility, and inclusions before booking.",
+    category: "Ziplining",
+    venue: "Neemrana / Jodhpur",
+    city: "Rajasthan",
     capacity: 20,
     daysAhead: 20
   },
   {
-    title: "Zero-Gravity Sound Pavilion",
-    subtitle: "A listening room with no fixed centre",
-    description:
-      "Low resonant tones travel through a ring of suspended light, turning stillness into a place you can inhabit.",
-    category: "Acoustic installation",
-    venue: "Orbit House",
-    city: "Helsinki",
+    title: "Scuba Diving",
+    subtitle: "Explore the waters around Havelock Island",
+    description: "A scuba diving session near Havelock Island (Swaraj Dweep). Confirm certification or beginner requirements, operator, and inclusions before booking.",
+    category: "Scuba Diving",
+    venue: "Havelock Island (Swaraj Dweep)",
+    city: "Andaman",
     capacity: 16,
     daysAhead: 24
   },
   {
-    title: "Prismatic Fog Sanctuary",
-    subtitle: "A garden made entirely of light",
-    description:
-      "Enter a fine veil of luminous mist where color shifts with every step and the outside world falls away.",
-    category: "Light installation",
-    venue: "Glasshouse No. 4",
-    city: "Kyoto",
+    title: "Paragliding",
+    subtitle: "Take to the air above Bir Billing",
+    description: "A paragliding session in the Bir Billing area. Confirm operator, weather conditions, eligibility, and inclusions before booking.",
+    category: "Paragliding",
+    venue: "Bir Billing",
+    city: "Himachal Pradesh",
     capacity: 28,
     daysAhead: 29
   },
   {
-    title: "Obsidian Sky Observatory",
-    subtitle: "Look up into an invented night",
-    description:
-      "A dark reflecting floor meets a canopy of drifting constellations in this intimate, dreamlike observatory.",
-    category: "Spatial installation",
-    venue: "The Meridian Foundry",
-    city: "Marrakech",
+    title: "ATV Ride",
+    subtitle: "Ride the forest trails of Coorg",
+    description: "An ATV riding session in Coorg (Kodagu). Confirm route, vehicle, operator, age requirements, and inclusions before booking.",
+    category: "ATV Ride",
+    venue: "Coorg (Kodagu)",
+    city: "Karnataka",
     capacity: 14,
     daysAhead: 34
+  },
+  {
+    title: "Tandem Skydiving",
+    subtitle: "A tandem skydive experience near Mysuru",
+    description: "A tandem skydiving session in the Mysuru area. Confirm operator, weather schedule, eligibility, and inclusions before booking.",
+    category: "Tandem Skydiving",
+    venue: "Mysuru",
+    city: "Karnataka",
+    capacity: 12,
+    daysAhead: 39
+  },
+  {
+    title: "Cliff Jumping & Canyoning",
+    subtitle: "Follow the water through Kolad's gorge",
+    description: "A cliff jumping and canyoning session near Kolad. Confirm route, water conditions, operator, safety requirements, and inclusions before booking.",
+    category: "Cliff Jumping & Canyoning",
+    venue: "Kolad",
+    city: "Maharashtra",
+    capacity: 16,
+    daysAhead: 44
+  },
+  {
+    title: "Sea Kayaking",
+    subtitle: "Paddle the coastline around Gokarna",
+    description: "A sea kayaking session near Gokarna. Confirm route, sea conditions, operator, equipment, and inclusions before booking.",
+    category: "Sea Kayaking",
+    venue: "Gokarna",
+    city: "Karnataka",
+    capacity: 14,
+    daysAhead: 49
+  },
+  {
+    title: "High-Altitude Ridge Trek",
+    subtitle: "Walk the ridgelines above Manali",
+    description: "A high-altitude ridge trek in the Manali area. Confirm route, altitude, duration, operator, fitness requirements, and inclusions before booking.",
+    category: "High-Altitude Ridge Trek",
+    venue: "Manali",
+    city: "Himachal Pradesh",
+    capacity: 18,
+    daysAhead: 54
   }
 ];
 
@@ -97,7 +139,7 @@ if (!process.env.DATABASE_URL) {
 
     const insertedUser = await client.query(
       `INSERT INTO users (name, email, password_hash)
-       VALUES ('VEIL Demo Explorer', $1, $2)
+       VALUES ('GoThrill Demo Explorer', $1, $2)
        ON CONFLICT (email) DO NOTHING
        RETURNING id`,
       [DEMO_EMAIL, passwordHash]
@@ -151,9 +193,39 @@ if (!process.env.DATABASE_URL) {
       );
     }
 
+    const legacyEvents = await client.query(
+      `SELECT id, title FROM events
+       WHERE title = ANY($1::text[])
+       FOR UPDATE`,
+      [legacySeedTitles]
+    );
+    let removedLegacyCount = 0;
+    let preservedLegacyCount = 0;
+    for (const legacyEvent of legacyEvents.rows) {
+      const activeReservations = await client.query(
+        `SELECT 1 FROM reservations
+         WHERE event_id = $1
+           AND (
+             status = 'CONFIRMED'
+             OR (status = 'HELD' AND expires_at > now())
+           )
+         LIMIT 1`,
+        [legacyEvent.id]
+      );
+      if (activeReservations.rowCount === 0) {
+        await client.query("DELETE FROM reservations WHERE event_id = $1", [legacyEvent.id]);
+        await client.query("DELETE FROM events WHERE id = $1", [legacyEvent.id]);
+        removedLegacyCount += 1;
+      } else {
+        preservedLegacyCount += 1;
+      }
+    }
+
     await client.query("COMMIT");
     console.log(`Seed complete: ${DEMO_EMAIL} and ${experiences.length} experiences.`);
     console.log("Existing event capacity, availability, start times, and reservations were preserved.");
+    console.log(`Removed ${removedLegacyCount} legacy experience(s) without active bookings.`);
+    console.log(`Preserved ${preservedLegacyCount} legacy experience(s) with active holds or confirmed bookings.`);
   } catch (error) {
     if (client) {
       try {

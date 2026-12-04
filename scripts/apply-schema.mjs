@@ -11,14 +11,29 @@ if (!process.env.DATABASE_URL) {
   process.exitCode = 1;
 } else {
   const pool = new Pool({ connectionString: process.env.DATABASE_URL });
+  let client;
+  let transactionStarted = false;
   try {
+    client = await pool.connect();
     const schema = await readFile(schemaPath, "utf8");
-    await pool.query(schema);
+    await client.query("BEGIN");
+    transactionStarted = true;
+    await client.query(schema);
+    await client.query("COMMIT");
+    transactionStarted = false;
     console.log("Database schema applied successfully.");
   } catch (error) {
+    if (client && transactionStarted) {
+      try {
+        await client.query("ROLLBACK");
+      } catch (rollbackError) {
+        console.error("Schema rollback failed:", rollbackError);
+      }
+    }
     console.error("Failed to apply database schema:", error);
     process.exitCode = 1;
   } finally {
+    client?.release();
     await pool.end();
   }
 }

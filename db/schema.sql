@@ -3,8 +3,14 @@ CREATE TABLE IF NOT EXISTS users (
   name TEXT NOT NULL,
   email TEXT NOT NULL UNIQUE,
   password_hash TEXT NOT NULL,
+  role TEXT NOT NULL DEFAULT 'EXPLORER'
+    CHECK (role IN ('EXPLORER', 'ORGANIZER')),
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+ALTER TABLE users
+  ADD COLUMN IF NOT EXISTS role TEXT NOT NULL DEFAULT 'EXPLORER'
+    CHECK (role IN ('EXPLORER', 'ORGANIZER'));
 
 CREATE TABLE IF NOT EXISTS events (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -18,6 +24,8 @@ CREATE TABLE IF NOT EXISTS events (
   total_capacity INTEGER NOT NULL CHECK (total_capacity > 0),
   available_seats INTEGER NOT NULL
     CHECK (available_seats >= 0 AND available_seats <= total_capacity),
+  price_inr INTEGER CHECK (price_inr IS NULL OR price_inr >= 0),
+  cancelled_at TIMESTAMPTZ,
   starts_at TIMESTAMPTZ NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -31,6 +39,13 @@ ALTER TABLE events
 ALTER TABLE events
   ADD COLUMN IF NOT EXISTS city TEXT NOT NULL DEFAULT 'New York';
 
+ALTER TABLE events
+  ADD COLUMN IF NOT EXISTS price_inr INTEGER
+    CHECK (price_inr IS NULL OR price_inr >= 0);
+
+ALTER TABLE events
+  ADD COLUMN IF NOT EXISTS cancelled_at TIMESTAMPTZ;
+
 CREATE TABLE IF NOT EXISTS reservations (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   event_id UUID NOT NULL REFERENCES events(id),
@@ -40,8 +55,18 @@ CREATE TABLE IF NOT EXISTS reservations (
   expires_at TIMESTAMPTZ NOT NULL,
   idempotency_key TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-  confirmed_at TIMESTAMPTZ
+  confirmed_at TIMESTAMPTZ,
+  refund_status TEXT NOT NULL DEFAULT 'NONE'
+    CHECK (refund_status IN ('NONE', 'ELIGIBLE', 'REQUESTED')),
+  refund_requested_at TIMESTAMPTZ
 );
+
+ALTER TABLE reservations
+  ADD COLUMN IF NOT EXISTS refund_status TEXT NOT NULL DEFAULT 'NONE'
+    CHECK (refund_status IN ('NONE', 'ELIGIBLE', 'REQUESTED'));
+
+ALTER TABLE reservations
+  ADD COLUMN IF NOT EXISTS refund_requested_at TIMESTAMPTZ;
 
 CREATE INDEX IF NOT EXISTS reservations_event_status_expiry_idx
   ON reservations (event_id, status, expires_at);
