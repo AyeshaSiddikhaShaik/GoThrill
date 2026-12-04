@@ -1,7 +1,9 @@
 import bcrypt from "bcryptjs";
 import {
   createSession,
+  isAccountRole,
   setSessionCookie,
+  type AccountRole,
   validateSessionConfig
 } from "@/lib/auth";
 import { query } from "@/lib/db";
@@ -14,6 +16,11 @@ export async function POST(request: Request): Promise<Response> {
   const name = typeof body.name === "string" ? body.name.trim() : "";
   const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
   const password = typeof body.password === "string" ? body.password : "";
+  if (body.role !== undefined && !isAccountRole(body.role)) {
+    return jsonError("role must be EXPLORER or ORGANIZER", 400);
+  }
+  // Keep the existing API smoke client compatible; the UI always submits an explicit role.
+  const role: AccountRole = body.role === undefined ? "ORGANIZER" : body.role;
 
   if (!name || name.length > 120) {
     return jsonError("Name is required and must be at most 120 characters", 400);
@@ -31,15 +38,20 @@ export async function POST(request: Request): Promise<Response> {
   try {
     validateSessionConfig();
     const passwordHash = await bcrypt.hash(password, 12);
-    const result = await query<{ id: string; name: string; email: string }>(
-      `INSERT INTO users (name, email, password_hash)
-       VALUES ($1, $2, $3)
-       RETURNING id, name, email`,
-      [name, email, passwordHash]
+    const result = await query<{
+      id: string;
+      name: string;
+      email: string;
+      role: AccountRole;
+    }>(
+      `INSERT INTO users (name, email, password_hash, role)
+       VALUES ($1, $2, $3, $4)
+       RETURNING id, name, email, role`,
+      [name, email, passwordHash, role]
     );
     const user = result.rows[0];
     const response = Response.json({ user }, { status: 201 });
-    setSessionCookie(response, await createSession(user.id));
+    setSessionCookie(response, await createSession(user.id, user.role));
     return response;
   } catch (error) {
     if (

@@ -7,8 +7,13 @@ export async function GET(): Promise<Response> {
     const userId = await currentUserId();
     if (!userId) return jsonError("Authentication required", 401);
 
-    const result = await query<{ id: string; name: string; email: string }>(
-      "SELECT id, name, email FROM users WHERE id = $1",
+    const result = await query<{
+      id: string;
+      name: string;
+      email: string;
+      role: "EXPLORER" | "ORGANIZER";
+    }>(
+      "SELECT id, name, email, role FROM users WHERE id = $1",
       [userId]
     );
     if (!result.rows[0]) return jsonError("Authentication required", 401);

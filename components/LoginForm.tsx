@@ -1,26 +1,33 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 
 type Mode = "signin" | "signup";
+type AccountRole = "EXPLORER" | "ORGANIZER";
+
+const accountRoles: { role: AccountRole; title: string; description: string }[] = [
+  {
+    role: "EXPLORER",
+    title: "Adventure Explorer",
+    description: "I want to find and book an adventure"
+  },
+  {
+    role: "ORGANIZER",
+    title: "Organizer",
+    description: "I run adventures and want to list my sessions"
+  }
+];
 
 export function LoginForm() {
   const router = useRouter();
   const [mode, setMode] = useState<Mode>("signin");
+  const [role, setRole] = useState<AccountRole>("EXPLORER");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-
-  function fillDemo() {
-    setMode("signin");
-    setEmail("explorer@veil.example");
-    setPassword("VeilExplorer2026!");
-    setError("");
-  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -31,7 +38,9 @@ export function LoginForm() {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(
-          mode === "signin" ? { email, password } : { name, email, password }
+          mode === "signin"
+            ? { email, password, role }
+            : { name, email, password, role }
         )
       });
       const result = await response.json();
@@ -40,8 +49,8 @@ export function LoginForm() {
         return;
       }
 
-      sessionStorage.setItem("veil_threshold_pending", "1");
-      router.push("/");
+      sessionStorage.setItem("gothrill_entrance_pending", "1");
+      router.push(role === "ORGANIZER" ? "/host" : "/experiences");
       router.refresh();
     } catch {
       setError("Connection interrupted. Please check your connection and try again.");
@@ -51,34 +60,41 @@ export function LoginForm() {
   }
 
   return (
-    <main className="page-shell grid min-h-[calc(100vh-118px)] items-center gap-12 py-12 lg:grid-cols-[1fr_0.78fr] lg:py-16">
-      <section className="relative hidden min-h-[550px] overflow-hidden rounded-2xl border border-white/[0.08] bg-[#090d16] lg:block">
-        <div
-          className="absolute inset-0 bg-cover bg-center opacity-75"
-          style={{ backgroundImage: "url('/art/veil-1.svg')" }}
-        />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#05070d] via-[#05070d]/15 to-[#05070d]/5" />
-        <div className="absolute bottom-10 left-10 max-w-md">
-          <p className="eyebrow">Your passage begins here</p>
-          <h1 className="mt-4 font-display text-6xl leading-[0.98] text-white">
-            Leave the familiar at the threshold.
-          </h1>
-          <p className="mt-5 text-sm leading-7 text-slate-300/75">
-            Reserve a moment in one of VEIL&apos;s fictional worlds of spatial light and sound.
-          </p>
-        </div>
-      </section>
+    <main className="login-page gothrill-login">
+      <div className="login-adventure-background" aria-hidden="true" />
+      <section className="login-world" aria-hidden="true" />
 
-      <section className="mx-auto w-full max-w-[440px]">
-        <p className="eyebrow">A world apart</p>
-        <h2 className="mt-3 font-display text-5xl text-[#f3f1ec]">
-          {mode === "signin" ? "Welcome back." : "Begin your passage."}
+      <section className="login-panel">
+        <p className="eyebrow">GOTHRILL · BOOK THE BOLD STUFF..</p>
+        <h2 className="gt-login-card-title">
+          {mode === "signin" ? "Ready to get out there?" : "Your next story starts here."}
         </h2>
-        <p className="mt-3 text-sm leading-6 text-slate-400">
-          Sign in to explore immersive, timed-entry experiences.
+        <p className="gt-login-card-description">
+          Choose how you want to use GoThrill. You can browse public adventures either way.
         </p>
 
-        <div className="mt-8 grid grid-cols-2 rounded-full border border-white/10 bg-white/[0.025] p-1">
+        <fieldset className="gt-role-selector">
+          <legend>What brings you to GoThrill?</legend>
+          <div className="gt-role-choice-grid">
+            {accountRoles.map((option) => (
+              <button
+                type="button"
+                key={option.role}
+                className={`gt-role-choice ${role === option.role ? "selected" : ""}`}
+                aria-pressed={role === option.role}
+                onClick={() => {
+                  setRole(option.role);
+                  setError("");
+                }}
+              >
+                <strong>{option.title}</strong>
+                <span>{option.description}</span>
+              </button>
+            ))}
+          </div>
+        </fieldset>
+
+        <div className="gt-auth-tabs">
           {(["signin", "signup"] as const).map((item) => (
             <button
               key={item}
@@ -86,9 +102,8 @@ export function LoginForm() {
                 setMode(item);
                 setError("");
               }}
-              className={`rounded-full py-2.5 text-[10px] uppercase tracking-[0.18em] ${
-                mode === item ? "bg-white/[0.1] text-white" : "text-slate-500"
-              }`}
+              className={`gt-auth-tab ${mode === item ? "active" : ""}`}
+              aria-pressed={mode === item}
             >
               {item === "signin" ? "Sign in" : "Create account"}
             </button>
@@ -105,7 +120,7 @@ export function LoginForm() {
                 maxLength={120}
                 required
                 value={name}
-                onChange={(event) => setName(event.target.value)}
+                onChange={(change) => setName(change.target.value)}
                 placeholder="How should we welcome you?"
               />
             </label>
@@ -118,7 +133,7 @@ export function LoginForm() {
               autoComplete="email"
               required
               value={email}
-              onChange={(event) => setEmail(event.target.value)}
+              onChange={(change) => setEmail(change.target.value)}
               placeholder="you@example.com"
             />
           </label>
@@ -131,7 +146,7 @@ export function LoginForm() {
               minLength={mode === "signup" ? 10 : 1}
               required
               value={password}
-              onChange={(event) => setPassword(event.target.value)}
+              onChange={(change) => setPassword(change.target.value)}
               placeholder={mode === "signup" ? "At least 10 characters" : "Your password"}
             />
           </label>
@@ -143,31 +158,10 @@ export function LoginForm() {
           )}
 
           <button className="primary-button w-full" type="submit" disabled={busy}>
-            {busy ? "One moment…" : mode === "signin" ? "Enter VEIL" : "Create account"}
+            {busy ? "One moment…" : mode === "signin" ? "Sign in to GoThrill" : "Create account"}
             <span aria-hidden="true">→</span>
           </button>
         </form>
-
-        <div className="mt-5 flex items-center justify-between gap-4 border-t border-white/[0.08] pt-5">
-          <button
-            className="text-left text-xs text-slate-400 underline decoration-white/20 underline-offset-4 hover:text-cyan-100"
-            onClick={fillDemo}
-            type="button"
-          >
-            Fill demo account
-          </button>
-          <span className="text-right text-[10px] uppercase tracking-[0.12em] text-slate-600">
-            Fictional demo platform
-          </span>
-        </div>
-        <p className="mt-7 text-center text-xs text-slate-500">
-          By entering, you agree to wander a little.
-        </p>
-        <p className="mt-6 text-center">
-          <Link href="/" className="text-[10px] uppercase tracking-[0.18em] text-slate-600 hover:text-slate-300">
-            Explore the collection
-          </Link>
-        </p>
       </section>
     </main>
   );

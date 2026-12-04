@@ -4,6 +4,12 @@ import { cookies } from "next/headers";
 const COOKIE_NAME = "veil_session";
 const SESSION_SECONDS = 60 * 60 * 24 * 7;
 
+export type AccountRole = "EXPLORER" | "ORGANIZER";
+
+export function isAccountRole(value: unknown): value is AccountRole {
+  return value === "EXPLORER" || value === "ORGANIZER";
+}
+
 function sessionSecret(): Uint8Array {
   const secret = process.env.SESSION_SECRET;
   if (!secret || secret.length < 32) {
@@ -16,8 +22,8 @@ export function validateSessionConfig(): void {
   sessionSecret();
 }
 
-export async function createSession(userId: string): Promise<string> {
-  return new SignJWT({})
+export async function createSession(userId: string, role: AccountRole): Promise<string> {
+  return new SignJWT({ role })
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(userId)
     .setIssuedAt()
@@ -51,6 +57,18 @@ export async function currentUserId(): Promise<string | null> {
   try {
     const { payload } = await jwtVerify(token, secret);
     return typeof payload.sub === "string" ? payload.sub : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function currentUserRole(): Promise<AccountRole | null> {
+  const token = (await cookies()).get(COOKIE_NAME)?.value;
+  if (!token) return null;
+
+  try {
+    const { payload } = await jwtVerify(token, sessionSecret());
+    return isAccountRole(payload.role) ? payload.role : null;
   } catch {
     return null;
   }
