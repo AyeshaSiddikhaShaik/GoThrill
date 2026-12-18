@@ -74,17 +74,8 @@ export async function POST(request: Request): Promise<Response> {
       message:
         "If an account exists for that email, a password reset link has been sent."
     };
-    if (
-      process.env.NODE_ENV !== "production" &&
-      !process.env.SMTP_HOST &&
-      !process.env.RESEND_API_KEY
-    ) {
-      const url = new URL("/reset-password", request.url);
-      url.searchParams.set(
-        "token",
-        resetLink ? new URL(resetLink).searchParams.get("token") ?? "" : "development-reset-token-not-issued"
-      );
-      responseBody.dev_reset_link = url.toString();
+    if (resetLink) {
+      responseBody.dev_reset_link = resetLink;
     }
     return Response.json(responseBody);
   } catch (error) {
