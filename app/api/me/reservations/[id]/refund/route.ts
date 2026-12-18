@@ -31,8 +31,14 @@ export async function POST(
       if (!reservation.rows[0]) {
         throw new ReservationError(404, "Reservation not found");
       }
-      if (reservation.rows[0].status !== "CONFIRMED") {
-        throw new ReservationError(409, "Only confirmed bookings can request a refund");
+      if (
+        reservation.rows[0].status !== "CONFIRMED" &&
+        !(
+          reservation.rows[0].status === "CANCELLED" &&
+          reservation.rows[0].refund_status !== "NONE"
+        )
+      ) {
+        throw new ReservationError(409, "This booking cannot request a refund");
       }
 
       const event = await client.query<{ cancelled_at: string | null }>(

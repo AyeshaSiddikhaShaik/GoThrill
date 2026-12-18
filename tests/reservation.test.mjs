@@ -63,7 +63,7 @@ async function createUser(index) {
   return users[users.length - 1];
 }
 
-async function createEvent(user, capacity, label) {
+async function createEvent(user, capacity, label, priceInr) {
   const title = `VEIL_TEST_${token}_${label}`;
   eventTitles.push(title);
   const result = await api("/api/events", {
@@ -74,7 +74,8 @@ async function createEvent(user, capacity, label) {
       subtitle: "Fictional integration-test experience",
       category: "Test",
       total_capacity: capacity,
-      starts_at: "2035-01-01T20:00:00.000Z"
+      starts_at: "2035-01-01T20:00:00.000Z",
+      ...(priceInr === undefined ? {} : { price_inr: priceInr })
     })
   });
   assertStatus(result, 201, `create ${label} event`);
@@ -342,6 +343,101 @@ async function run() {
   );
   assertReconciled(await eventDetails(cancellationEvent));
   console.log("G5 passed: invalid holds were rejected; cancellation restored seats and reconciled.");
+
+  if (
+    process.env.TWILIO_ACCOUNT_SID ||
+    process.env.TWILIO_AUTH_TOKEN ||
+    process.env.TWILIO_PHONE_NUMBER
+  ) {
+    console.log("Checkout integration check skipped because SMS provider variables are configured.");
+  } else {
+    const checkoutEvent = await createEvent(userA, 2, "checkout", 1000);
+    const checkoutHoldResult = await createHold(userB, checkoutEvent, 2);
+    assertStatus(checkoutHoldResult, 201, "create hold for checkout metadata");
+    const checkoutHold = checkoutHoldResult.data.hold;
+    const bookingDetails = {
+      contact_name: "GoThrill Checkout Explorer",
+      contact_mobile: "+15551234567",
+      contact_email: `checkout-${token}@example.test`,
+      participants: ["Explorer One", "Explorer Two"],
+      coupon_code: "THRILL10",
+      payment_method: "UPI"
+    };
+    const checkoutPath = `/api/holds/${checkoutHold.id}/confirm`;
+    const invalidParticipants = await api(checkoutPath, {
+      method: "POST",
+      headers: { cookie: userB.cookie, "Idempotency-Key": `checkout-${token}` },
+      body: JSON.stringify({
+        booking_details: { ...bookingDetails, participants: ["Explorer One"] }
+      })
+    });
+    assertStatus(invalidParticipants, 400, "reject participant count that differs from seats");
+
+    const invalidOffer = await api(checkoutPath, {
+      method: "POST",
+      headers: { cookie: userB.cookie, "Idempotency-Key": `checkout-${token}` },
+      body: JSON.stringify({
+        booking_details: { ...bookingDetails, coupon_code: "NOT-A-REAL-OFFER" }
+      })
+    });
+    assertStatus(invalidOffer, 400, "reject an invalid promo without confirming the hold");
+    const stillHeld = await pool.query(
+      "SELECT status FROM reservations WHERE id = $1",
+      [checkoutHold.id]
+    );
+    assert.equal(stillHeld.rows[0].status, "HELD");
+
+    const checkout = await api(checkoutPath, {
+      method: "POST",
+      headers: { cookie: userB.cookie, "Idempotency-Key": `checkout-${token}` },
+      body: JSON.stringify({ booking_details: bookingDetails })
+    });
+    assertStatus(checkout, 200, "confirm booking with checkout details");
+    assert.equal(checkout.data.booking.seats, 2);
+    assert.equal(checkout.data.booking.contact_name, bookingDetails.contact_name);
+    assert.equal(checkout.data.booking.participants.length, 2);
+    assert.equal(checkout.data.booking.coupon_code, "THRILL10");
+    assert.equal(checkout.data.booking.discount_inr, 200);
+    assert.equal(checkout.data.booking.payment_method, "UPI");
+    assert.equal(checkout.data.sms.status, "NOT_CONFIGURED");
+    assert.match(
+      checkout.data.sms.message,
+      /SMS gateway not configured in env/
+    );
+    const checkoutReplay = await api(checkoutPath, {
+      method: "POST",
+      headers: { cookie: userB.cookie, "Idempotency-Key": `checkout-${token}` },
+      body: JSON.stringify({ booking_details: bookingDetails })
+    });
+    assertStatus(checkoutReplay, 200, "replay checkout confirmation idempotently");
+    assert.equal(checkoutReplay.data.idempotent_replay, true);
+    assert.equal(checkoutReplay.data.booking.id, checkout.data.booking.id);
+    assertReconciled(await eventDetails(checkoutEvent));
+
+    const fixedOfferEvent = await createEvent(userA, 2, "fixed-offer", 3550);
+    const fixedOfferHold = await createHold(userB, fixedOfferEvent, 2);
+    assertStatus(fixedOfferHold, 201, "create hold for fixed promo math");
+    const fixedOffer = await api(`/api/holds/${fixedOfferHold.data.hold.id}/confirm`, {
+      method: "POST",
+      headers: { cookie: userB.cookie, "Idempotency-Key": `fixed-offer-${token}` },
+      body: JSON.stringify({
+        booking_details: {
+          ...bookingDetails,
+          coupon_code: "FIRSTADV50"
+        }
+      })
+    });
+    assertStatus(fixedOffer, 200, "confirm booking with fixed-value promo");
+    assert.equal(fixedOffer.data.booking.discount_inr, 50);
+    assert.equal(
+      fixedOfferEvent.price_inr * fixedOffer.data.booking.seats -
+        fixedOffer.data.booking.discount_inr,
+      7050,
+      "₹7,100 subtotal less FIRSTADV50 should display ₹7,050 payable"
+    );
+    assertReconciled(await eventDetails(fixedOfferEvent));
+    console.log("Checkout passed: participant count, server-side promo, payment preference, SMS fallback, and replay.");
+  }
   console.log("Reservation integration suite passed: G1-G5.");
 }
 

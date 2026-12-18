@@ -6,16 +6,16 @@ import { useCallback, useEffect, useState } from "react";
 import {
   AdventureArtwork,
   displayAdventureVenue,
-  findAdventure,
   formatRupees,
-  matchesAdventureLocation
 } from "@/components/AdventureArtwork";
 import { Countdown } from "@/components/Countdown";
 import {
   formatDate,
   formatTime,
-  isRetiredDemoExperience
+  isRetiredDemoExperience,
+  priceForExperience
 } from "@/lib/experience";
+import { bookingReference, paymentMethodLabel } from "@/lib/booking";
 
 type Reservation = {
   id: string;
@@ -36,32 +36,32 @@ type Reservation = {
   event_cancelled_at: string | null;
   refund_status: "NONE" | "ELIGIBLE" | "REQUESTED";
   refund_requested_at: string | null;
+  discount_inr: number;
+  coupon_code: string | null;
+  payment_method: string | null;
 };
 
-function confirmationKey(holdId: string): string {
-  const keyName = `veil-confirm-${holdId}`;
-  const saved = sessionStorage.getItem(keyName);
-  if (saved) return saved;
-  const key = crypto.randomUUID();
-  sessionStorage.setItem(keyName, key);
-  return key;
+function activityPriceLine(reservation: Reservation): string | null {
+  const unitPrice = priceForExperience(reservation);
+  if (unitPrice === undefined) return null;
+  const subtotal = unitPrice * reservation.seats;
+  const discount = Math.min(subtotal, Math.max(0, reservation.discount_inr ?? 0));
+  const payable = subtotal - discount;
+  return [
+    `${formatRupees(unitPrice)} / person`,
+    `${reservation.seats} seat${reservation.seats === 1 ? "" : "s"} · ${formatRupees(subtotal)} subtotal`,
+    ...(discount > 0 ? [`${reservation.coupon_code || "Offer"} −${formatRupees(discount)}`] : []),
+    `Total payable · ${formatRupees(payable)}`
+  ].join(" · ");
 }
 
-function activityPriceLine(reservation: Reservation): string | null {
-  if (reservation.price_inr !== null && reservation.price_inr !== undefined) {
-    const perPerson = `${formatRupees(reservation.price_inr)} / person`;
-    return reservation.seats > 1
-      ? `${perPerson} · ${formatRupees(reservation.price_inr * reservation.seats)} total estimate`
-      : perPerson;
-  }
-  const activity = findAdventure(reservation.title, reservation.category);
-  if (!activity || !matchesAdventureLocation(activity, reservation.city, reservation.venue)) {
-    return null;
-  }
-  const perPerson = `${formatRupees(activity.pricePerPerson)} / person`;
-  return reservation.seats > 1
-    ? `${perPerson} · ${formatRupees(activity.pricePerPerson * reservation.seats)} total estimate`
-    : perPerson;
+function refundableAmount(reservation: Reservation): string {
+  const unitPrice = priceForExperience(reservation);
+  if (unitPrice === undefined) return "confirm with organizer";
+  return formatRupees(Math.max(
+    0,
+    unitPrice * reservation.seats - (reservation.discount_inr ?? 0)
+  ));
 }
 
 export function ReservationsManager() {
@@ -134,34 +134,6 @@ export function ReservationsManager() {
       item.status === "EXPIRED" ||
       (item.status === "HELD" && Date.parse(item.expires_at) <= now)
   );
-
-  async function confirm(reservation: Reservation) {
-    setBusyId(reservation.id);
-    setError("");
-    setNotice("");
-    try {
-      const response = await fetch(`/api/holds/${reservation.id}/confirm`, {
-        method: "POST",
-        headers: { "Idempotency-Key": confirmationKey(reservation.id) }
-      });
-      const result = await response.json().catch(() => ({}));
-      if (response.status === 401) {
-        setError("Your session has ended. Sign in again to confirm.");
-      } else if (response.status === 410) {
-        setNotice("That hold has expired and its seats have been released.");
-        await refresh();
-      } else if (!response.ok) {
-        setError(result.error || "This hold could not be confirmed.");
-      } else {
-        setNotice(`Booking confirmed · ${result.booking.id}`);
-        await refresh();
-      }
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Confirmation request failed.");
-    } finally {
-      setBusyId("");
-    }
-  }
 
   async function cancel(reservation: Reservation) {
     setBusyId(reservation.id);
@@ -256,9 +228,9 @@ export function ReservationsManager() {
                     </div>
                     <div className="gt-pass-actions">
                       <p>Expires in <Countdown expiresAt={item.expires_at} /></p>
-                      <button className="gt-button" disabled={busyId === item.id} onClick={() => confirm(item)}>
-                        {busyId === item.id ? "Confirming…" : "Confirm booking"}
-                      </button>
+                      <Link className="gt-button" href={`/experiences/${item.event_id}`}>
+                        Add details &amp; confirm <span aria-hidden="true">→</span>
+                      </Link>
                     </div>
                   </article>
                 ))}
@@ -282,17 +254,33 @@ export function ReservationsManager() {
                       <p className="gt-eyebrow">{item.category} · {item.city}</p>
                       <h3>{item.title}</h3>
                       <p className="gt-pass-date">{formatDate(item.starts_at)} · {formatTime(item.starts_at)} · {displayAdventureVenue(item.venue)}</p>
-                      <p className="gt-reference">BOOKING · {item.id.toUpperCase()}</p>
+                      <p className="gt-reference">BOOKING · {bookingReference(item.id)}</p>
                       {activityPriceLine(item) && (
                         <p className="gt-pass-price">{activityPriceLine(item)}</p>
                       )}
+                      {item.payment_method && (
+                        <p className="gt-refund-status">Payment status · Simulated Payment Confirmed</p>
+                      )}
                       {item.event_cancelled_at && (
-                        <p className="gt-refund-status">
-                          Session cancelled by organizer ·{" "}
-                          {item.refund_status === "REQUESTED"
-                            ? "refund request recorded"
-                            : "refund eligible"}
-                        </p>
+                        <div className="gt-refund-summary">
+                          <p className="gt-refund-status">
+                            Session cancelled by organizer ·{" "}
+                            {item.refund_status === "REQUESTED"
+                              ? "Refund Processed (Simulated)"
+                              : "Refund Eligible"}
+                          </p>
+                          <ol className="gt-refund-progress" aria-label="Refund request status">
+                            <li className="complete">Refund Eligible</li>
+                            <li className={item.refund_status === "REQUESTED" ? "complete" : ""}>Refund Requested</li>
+                            <li className={item.refund_status === "REQUESTED" ? "complete" : ""}>Refund Processed (Simulated)</li>
+                          </ol>
+                          <p className="gt-refund-estimate">
+                            Refund amount:{" "}
+                            {refundableAmount(item)}
+                            {" "}· destination: {paymentMethodLabel(item.payment_method)}
+                            {" "}· timeline: 3–5 business days (simulated; no transfer)
+                          </p>
+                        </div>
                       )}
                     </div>
                     <div className="gt-pass-actions">
@@ -305,12 +293,10 @@ export function ReservationsManager() {
                               disabled={busyId === item.id}
                               onClick={() => void claimRefund(item)}
                             >
-                              {busyId === item.id ? "Submitting…" : "Claim refund"}
+                              {busyId === item.id ? "Submitting…" : "Request refund"}
                             </button>
                           ) : (
-                            <span className="gt-refund-timeline">
-                              Request recorded · policy target 3–5 business days
-                            </span>
+                            <span className="gt-refund-timeline">Refund Processed (Simulated) · 3–5 business days · no transfer</span>
                           )}
                         </>
                       ) : (
@@ -350,6 +336,36 @@ export function ReservationsManager() {
                     <span className={`gt-status gt-status-${item.status.toLowerCase()}`}>
                       {item.status === "HELD" ? "Expired" : item.status.toLowerCase()}
                     </span>
+                    {item.status === "CANCELLED" && item.refund_status !== "NONE" && (
+                      <div className="gt-history-refund">
+                        <strong className="gt-status-refund">
+                          {item.refund_status === "REQUESTED"
+                            ? "Refund Processed (Simulated)"
+                            : "Refund Eligible"}
+                        </strong>
+                        <span className="gt-refund-estimate">
+                          Refund amount:{" "}
+                          {refundableAmount(item)}
+                          {" "}· 3–5 business days · no transfer
+                        </span>
+                        {item.refund_status === "ELIGIBLE" ? (
+                          <button
+                            type="button"
+                            className="gt-button"
+                            disabled={busyId === item.id}
+                            onClick={() => void claimRefund(item)}
+                          >
+                            {busyId === item.id ? "Submitting…" : "Request refund"}
+                          </button>
+                        ) : (
+                          <ol className="gt-refund-progress" aria-label="Refund request status">
+                            <li className="complete">Refund Eligible</li>
+                            <li className="complete">Refund Requested</li>
+                            <li className="complete">Refund Processed (Simulated)</li>
+                          </ol>
+                        )}
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>

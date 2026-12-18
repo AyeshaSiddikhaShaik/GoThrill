@@ -18,7 +18,7 @@ const experiences = [
   {
     title: "River Rafting",
     subtitle: "Whitewater rafting in the Himalayan foothills",
-    description: "A guided river rafting session in the Rishikesh area. Confirm route, operator, inclusions, and safety details before booking.",
+    description: "Follow the Ganges through the foothills, where mountain air and lively rapids turn a day on the water into a story worth retelling. Ask the local operator about the route, river conditions, included gear, and safety briefing before you book.",
     category: "River Rafting",
     venue: "Rishikesh",
     city: "Uttarakhand",
@@ -28,7 +28,7 @@ const experiences = [
   {
     title: "Bungee Jumping",
     subtitle: "Take the leap in the Rishikesh valley",
-    description: "A bungee jumping session near Shivpuri or Mohan Chatti. Confirm operator, jump height, safety requirements, and inclusions before booking.",
+    description: "Take a breath above the Rishikesh valley, then step into a freefall framed by rugged hills and open sky. Check the operator’s credentials, jump specifications, eligibility rules, and safety equipment before booking.",
     category: "Bungee Jumping",
     venue: "Shivpuri / Mohan Chatti",
     city: "Rishikesh",
@@ -38,7 +38,7 @@ const experiences = [
   {
     title: "Ziplining",
     subtitle: "Fly across a Rajasthan landscape",
-    description: "A ziplining session in the Neemrana or Jodhpur area. Confirm course, operator, eligibility, and inclusions before booking.",
+    description: "Clip in and sweep over Rajasthan’s rocky ridgelines, with wide desert-country views unfolding along the way. Confirm the course, operator, age and weight limits, and included safety gear before you go.",
     category: "Ziplining",
     venue: "Neemrana / Jodhpur",
     city: "Rajasthan",
@@ -48,7 +48,7 @@ const experiences = [
   {
     title: "Scuba Diving",
     subtitle: "Explore the waters around Havelock Island",
-    description: "A scuba diving session near Havelock Island (Swaraj Dweep). Confirm certification or beginner requirements, operator, and inclusions before booking.",
+    description: "Slip beneath the Andaman shallows and discover a quieter world of reefs, shifting light, and marine life. Ask the dive operator about the site, conditions, certification or beginner requirements, and included equipment.",
     category: "Scuba Diving",
     venue: "Havelock Island (Swaraj Dweep)",
     city: "Andaman",
@@ -58,7 +58,7 @@ const experiences = [
   {
     title: "Paragliding",
     subtitle: "Take to the air above Bir Billing",
-    description: "A paragliding session in the Bir Billing area. Confirm operator, weather conditions, eligibility, and inclusions before booking.",
+    description: "Catch the breeze above Bir’s pine-fringed valleys and watch the Himalayan foothills open beneath you. Flights depend on conditions; confirm your pilot’s credentials, weather plan, eligibility, and included equipment with the operator.",
     category: "Paragliding",
     venue: "Bir Billing",
     city: "Himachal Pradesh",
@@ -68,7 +68,7 @@ const experiences = [
   {
     title: "ATV Ride",
     subtitle: "Ride the forest trails of Coorg",
-    description: "An ATV riding session in Coorg (Kodagu). Confirm route, vehicle, operator, age requirements, and inclusions before booking.",
+    description: "Trade the road for a guided ride through Coorg’s green trails and rolling coffee-country scenery. Check the route, vehicle, age requirements, protective gear, and experience level with your operator.",
     category: "ATV Ride",
     venue: "Coorg (Kodagu)",
     city: "Karnataka",
@@ -78,7 +78,7 @@ const experiences = [
   {
     title: "Tandem Skydiving",
     subtitle: "A tandem skydive experience near Mysuru",
-    description: "A tandem skydiving session in the Mysuru area. Confirm operator, weather schedule, eligibility, and inclusions before booking.",
+    description: "Share the anticipation of the climb and the rush of a tandem freefall above the Mysuru landscape. Weather can shape the schedule; confirm the operator, instructor credentials, eligibility, and what your booking includes.",
     category: "Tandem Skydiving",
     venue: "Mysuru",
     city: "Karnataka",
@@ -88,7 +88,7 @@ const experiences = [
   {
     title: "Cliff Jumping & Canyoning",
     subtitle: "Follow the water through Kolad's gorge",
-    description: "A cliff jumping and canyoning session near Kolad. Confirm route, water conditions, operator, safety requirements, and inclusions before booking.",
+    description: "Move with the water through Kolad’s rocky gorge, with canyon passages and optional jumps along the route. Conditions matter: ask about water levels, route difficulty, safety equipment, and the guide’s briefing before booking.",
     category: "Cliff Jumping & Canyoning",
     venue: "Kolad",
     city: "Maharashtra",
@@ -98,7 +98,7 @@ const experiences = [
   {
     title: "Sea Kayaking",
     subtitle: "Paddle the coastline around Gokarna",
-    description: "A sea kayaking session near Gokarna. Confirm route, sea conditions, operator, equipment, and inclusions before booking.",
+    description: "Paddle the Konkan coastline around Gokarna, past sea stacks and coves shaped by the open water. Check the route, sea conditions, operator, included kayak and safety equipment, and experience requirements.",
     category: "Sea Kayaking",
     venue: "Gokarna",
     city: "Karnataka",
@@ -108,7 +108,7 @@ const experiences = [
   {
     title: "High-Altitude Ridge Trek",
     subtitle: "Walk the ridgelines above Manali",
-    description: "A high-altitude ridge trek in the Manali area. Confirm route, altitude, duration, operator, fitness requirements, and inclusions before booking.",
+    description: "Walk above the tree line on a Manali-area ridge, where changing mountain light rewards every steady step. Confirm the route, altitude, pace, weather plan, fitness requirements, and guide arrangements before setting out.",
     category: "High-Altitude Ridge Trek",
     venue: "Manali",
     city: "Himachal Pradesh",
@@ -121,6 +121,13 @@ function futureStart(daysAhead) {
   const date = new Date();
   date.setUTCDate(date.getUTCDate() + daysAhead);
   date.setUTCHours(19, 0, 0, 0);
+  return date;
+}
+
+function sessionStart(daysAhead, hour) {
+  const date = new Date();
+  date.setUTCDate(date.getUTCDate() + daysAhead);
+  date.setUTCHours(hour, 0, 0, 0);
   return date;
 }
 
@@ -171,26 +178,84 @@ if (!process.env.DATABASE_URL) {
             existing.rows[0].id
           ]
         );
-        continue;
+      } else {
+        await client.query(
+          `INSERT INTO events
+            (organizer_id, title, subtitle, description, category, venue, city,
+             total_capacity, available_seats, starts_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8, $9)`,
+          [
+            user.id,
+            experience.title,
+            experience.subtitle,
+            experience.description,
+            experience.category,
+            experience.venue,
+            experience.city,
+            experience.capacity,
+            futureStart(experience.daysAhead)
+          ]
+        );
       }
 
-      await client.query(
-        `INSERT INTO events
-          (organizer_id, title, subtitle, description, category, venue, city,
-           total_capacity, available_seats, starts_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8, $9)`,
-        [
-          user.id,
-          experience.title,
-          experience.subtitle,
-          experience.description,
-          experience.category,
-          experience.venue,
-          experience.city,
-          experience.capacity,
-          futureStart(experience.daysAhead)
-        ]
-      );
+      const additionalSessions = [
+        {
+          title: `${experience.title} · Morning Session`,
+          daysAhead: experience.daysAhead + 7,
+          hour: 9,
+          capacity: Math.max(6, Math.round(experience.capacity * 0.65))
+        },
+        {
+          title: `${experience.title} · Afternoon Session`,
+          daysAhead: experience.daysAhead + 14,
+          hour: 15,
+          capacity: Math.max(6, Math.round(experience.capacity * 0.75))
+        }
+      ];
+
+      for (const session of additionalSessions) {
+        const existingSession = await client.query(
+          `SELECT id FROM events
+           WHERE organizer_id = $1 AND title = $2
+           FOR UPDATE`,
+          [user.id, session.title]
+        );
+        if (existingSession.rows[0]) {
+          await client.query(
+            `UPDATE events
+             SET subtitle = $1, description = $2, category = $3,
+                 venue = $4, city = $5
+             WHERE id = $6`,
+            [
+              experience.subtitle,
+              experience.description,
+              experience.category,
+              experience.venue,
+              experience.city,
+              existingSession.rows[0].id
+            ]
+          );
+          continue;
+        }
+
+        await client.query(
+          `INSERT INTO events
+            (organizer_id, title, subtitle, description, category, venue, city,
+             total_capacity, available_seats, starts_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8, $9)`,
+          [
+            user.id,
+            session.title,
+            experience.subtitle,
+            experience.description,
+            experience.category,
+            experience.venue,
+            experience.city,
+            session.capacity,
+            sessionStart(session.daysAhead, session.hour)
+          ]
+        );
+      }
     }
 
     const legacyEvents = await client.query(

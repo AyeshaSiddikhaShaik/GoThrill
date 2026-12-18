@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { GoThrillLogo } from "@/components/GoThrillLogo";
 
 type Mode = "signin" | "signup";
 type AccountRole = "EXPLORER" | "ORGANIZER";
@@ -19,9 +20,9 @@ const accountRoles: { role: AccountRole; title: string; description: string }[] 
   }
 ];
 
-export function LoginForm() {
+export function LoginForm({ initialMode = "signin" }: { initialMode?: Mode }) {
   const router = useRouter();
-  const [mode, setMode] = useState<Mode>("signin");
+  const [mode, setMode] = useState<Mode>(initialMode);
   const [role, setRole] = useState<AccountRole>("EXPLORER");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
@@ -50,6 +51,8 @@ export function LoginForm() {
       }
 
       sessionStorage.setItem("gothrill_entrance_pending", "1");
+      sessionStorage.setItem("gothrill_welcome_name", result.user?.name || name || "Explorer");
+      sessionStorage.setItem("gothrill_welcome_role", role);
       router.push(role === "ORGANIZER" ? "/host" : "/experiences");
       router.refresh();
     } catch {
@@ -62,10 +65,20 @@ export function LoginForm() {
   return (
     <main className="login-page gothrill-login">
       <div className="login-adventure-background" aria-hidden="true" />
-      <section className="login-world" aria-hidden="true" />
+      <section className="login-world" aria-label="GoThrill adventure welcome">
+        <div className="login-world-copy">
+          <p className="eyebrow">YOUR NEXT OUT-THERE STORY</p>
+          <h1>Find your<br /><em>kind of wild.</em></h1>
+          <p>Real sessions. Live seats. A little more sky, water and open trail.</p>
+        </div>
+      </section>
 
       <section className="login-panel">
-        <p className="eyebrow">GOTHRILL · BOOK THE BOLD STUFF..</p>
+        <div className="gt-login-brand">
+          <GoThrillLogo className="gt-login-brand-logo" />
+          <span><strong>Go<em>Thrill</em></strong><small>Book the bold stuff.</small></span>
+        </div>
+        <p className="eyebrow">GOTHRILL · BOOK THE BOLD STUFF.</p>
         <h2 className="gt-login-card-title">
           {mode === "signin" ? "Ready to get out there?" : "Your next story starts here."}
         </h2>

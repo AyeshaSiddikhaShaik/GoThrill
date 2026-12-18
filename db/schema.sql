@@ -68,6 +68,33 @@ ALTER TABLE reservations
 ALTER TABLE reservations
   ADD COLUMN IF NOT EXISTS refund_requested_at TIMESTAMPTZ;
 
+ALTER TABLE reservations
+  ADD COLUMN IF NOT EXISTS contact_name TEXT;
+
+ALTER TABLE reservations
+  ADD COLUMN IF NOT EXISTS contact_mobile TEXT;
+
+ALTER TABLE reservations
+  ADD COLUMN IF NOT EXISTS contact_email TEXT;
+
+ALTER TABLE reservations
+  ADD COLUMN IF NOT EXISTS participants JSONB;
+
+ALTER TABLE reservations
+  ADD COLUMN IF NOT EXISTS coupon_code TEXT;
+
+ALTER TABLE reservations
+  ADD COLUMN IF NOT EXISTS discount_inr INTEGER NOT NULL DEFAULT 0
+    CHECK (discount_inr >= 0);
+
+ALTER TABLE reservations
+  ADD COLUMN IF NOT EXISTS payment_method TEXT
+    CHECK (payment_method IS NULL OR payment_method IN ('UPI', 'CARD', 'NET_BANKING', 'PAY_AT_BASE'));
+
+ALTER TABLE reservations
+  ADD COLUMN IF NOT EXISTS sms_status TEXT NOT NULL DEFAULT 'NOT_CONFIGURED'
+    CHECK (sms_status IN ('NOT_CONFIGURED', 'SENT', 'FAILED'));
+
 CREATE INDEX IF NOT EXISTS reservations_event_status_expiry_idx
   ON reservations (event_id, status, expires_at);
 

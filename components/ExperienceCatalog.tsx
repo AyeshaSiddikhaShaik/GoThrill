@@ -16,7 +16,7 @@ import {
   priceForExperience,
   type Experience
 } from "@/lib/experience";
-import { formatDate, formatTime } from "@/lib/experience";
+import { formatDate } from "@/lib/experience";
 
 type RegionFilter = "All adventures" | "Water" | "Air" | "Trail";
 const headlines = [
@@ -40,6 +40,18 @@ function ActivityCard({
   loading: boolean;
   sessionError: boolean;
 }) {
+  const upcomingSessions = sessions
+    .filter((session) => Date.parse(session.starts_at) >= Date.now())
+    .sort((left, right) => Date.parse(left.starts_at) - Date.parse(right.starts_at));
+  const nextSession = upcomingSessions.find((session) => session.available_seats > 0) ??
+    upcomingSessions[0];
+  const nextPrice = nextSession ? priceForExperience(nextSession) : undefined;
+  const availableDates = new Set(
+    upcomingSessions
+      .filter((session) => session.available_seats > 0)
+      .map((session) => new Date(session.starts_at).toISOString().slice(0, 10))
+  );
+
   return (
     <article className="gt-activity-card" id={`activity-${activity.id}`}>
       <AdventureArtwork title={activity.title} className="gt-activity-art" />
@@ -65,27 +77,38 @@ function ActivityCard({
           ) : sessionError ? (
             <p className="gt-session-note">Live session status is unavailable.</p>
           ) : sessions.length ? (
-            sessions.map((session) => {
-              const price = priceForExperience(session);
-              return (
-                <Link
-                  href={`/experiences/${session.id}`}
-                  className="gt-live-session"
-                  key={session.id}
-                >
-                  <span>
-                    <strong>{session.available_seats === 0
-                      ? "Fully booked"
-                      : `${session.available_seats} seats available`}</strong>
-                    <small>{session.city} · {formatDate(session.starts_at)} · {formatTime(session.starts_at)}</small>
-                    {price !== undefined && (
-                      <small>{formatRupees(price)} / person</small>
-                    )}
-                  </span>
-                  <span className="gt-card-arrow" aria-hidden="true">↗</span>
-                </Link>
-              );
-            })
+            nextSession ? (
+              <Link
+                href={`/experiences/${nextSession.id}`}
+                className="gt-live-session"
+              >
+                <span>
+                  <strong>
+                    {availableDates.size > 1
+                      ? `${availableDates.size} upcoming dates available`
+                      : availableDates.size === 1
+                        ? "Date available"
+                        : "Next session"}
+                  </strong>
+                  <small>
+                    {nextSession.city} · Next: {new Intl.DateTimeFormat("en", {
+                      month: "short",
+                      day: "numeric",
+                      timeZone: "UTC"
+                    }).format(new Date(nextSession.starts_at))}
+                    {nextSession.available_seats > 0
+                      ? ` · ${nextSession.available_seats} seats left`
+                      : " · Fully booked"}
+                  </small>
+                  {nextPrice !== undefined && (
+                    <small>{formatRupees(nextPrice)} / person</small>
+                  )}
+                </span>
+                <span className="gt-card-arrow" aria-hidden="true">↗</span>
+              </Link>
+            ) : (
+              <p className="gt-session-note">No upcoming sessions currently available.</p>
+            )
           ) : (
             <div className="gt-no-session">
               <span>No session listed</span>
@@ -344,11 +367,6 @@ export function ExperienceCatalog() {
         </section>
       )}
 
-      <footer className="gt-footer">
-        <span>GoThrill</span>
-        <span>Book the bold stuff..</span>
-        <span>Discover · Plan · Get out there</span>
-      </footer>
     </main>
   );
 }

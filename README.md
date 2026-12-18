@@ -1,4 +1,4 @@
-# GoThrill — Book the bold stuff..
+# GoThrill — Book the bold stuff.
 
 GoThrill is a timed-entry adventure reservation demo built for the Snovasys
 Fresher Hiring Challenge 2026. Its catalog features ten India-based outdoor
@@ -24,7 +24,8 @@ Requirements: Node.js 20.9 or newer and a PostgreSQL database.
    with SSL enabled.
 4. Set `SESSION_SECRET` to a private random value of at least 32 characters.
 5. Apply the idempotent schema with `npm run db:schema`.
-6. Seed the demo account and ten adventure sessions with `npm run seed`.
+6. Seed the demo account and ten adventures with three session dates each using
+   `npm run seed`.
 7. Start the server with `npm run dev`.
 
 The demo account is `explorer@veil.example` / `VeilExplorer2026!`. Sign in
@@ -33,6 +34,8 @@ Adventure Explorer and can browse and book but cannot publish events.
 
 The seed is safe to rerun. Matching GoThrill events keep their capacity,
 availability, start times, and reservations; descriptive fields are refreshed.
+For each adventure, the seed also creates two additional future sessions with
+morning and afternoon start times when those sessions are missing.
 Retired VEIL events are removed only when they have no unexpired holds or
 confirmed bookings. Events with active holds or confirmed bookings are retained.
 
@@ -45,9 +48,11 @@ Existing accounts receive the `EXPLORER` default when the schema is applied.
 | Route | Purpose |
 |---|---|
 | `/login` | Sign in or create an Explorer or Organizer account |
+| `/register` | Create an account with the illustrated sign-up experience |
 | `/` | Authenticated home catalogue |
 | `/experiences` | Public adventure catalog with locations and live sessions |
 | `/experiences/{id}` | Public details; signed-in users can hold and confirm seats |
+| `/why-go-thrill` | Booking, safety-information, and refund principles |
 | `/reservations` | The signed-in user's active holds, tickets, and booking history |
 | `/host` | Organizer-only session creation and hosted-session dashboard |
 
@@ -77,12 +82,20 @@ Organizer signups; new clients should always send `EXPLORER` or `ORGANIZER`.
 | POST | `/api/holds/{id}/confirm` | Session | Idempotently confirm an owned hold |
 | POST | `/api/reservations/{id}/cancel` | Session | Cancel an owned hold or booking |
 | GET | `/api/me/reservations` | Session | List the current user's reservations |
+| POST | `/api/me/reservations/{id}/refund` | Session | Record a refund request for an eligible organizer-cancelled booking |
 
 Event creation accepts `title`, `subtitle`, `category`, `total_capacity`, and
 `starts_at`; `description`, `venue`, and `city` are also supported.
 `price_inr` is an optional non-negative integer and may be left `NULL` when a
-rate is not listed. No payment or checkout fields are supported.
+rate is not listed. Confirmation optionally accepts a `booking_details` object
+for contact and participant details, payment preference, and a promo code.
+Promo discounts are calculated server-side. Selected dates and times always
+point to a real published event session with its own inventory.
 `HOLD_TTL_SECONDS` optionally configures the hold duration (default `120`).
+Optional SMS confirmation uses Twilio when all three server-only variables are
+configured: `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and
+`TWILIO_PHONE_NUMBER`. Without them the booking still confirms and the receipt
+shows an SMS preview status. SMS delivery failure never rolls back a booking.
 
 ## Reservation guarantees
 
@@ -97,8 +110,11 @@ rate is not listed. No payment or checkout fields are supported.
 - **G5 — Reconciliation:** `total_capacity = available_seats +
   active_held_seats + confirmed_seats`.
 
-The role and optional `events.price_inr` migrations are additive; reservation
-tables, inventory constraints, indexes, and transaction logic remain unchanged.
+The role, price, and nullable reservation checkout/SMS metadata migrations are
+additive; reservation inventory constraints, indexes, and hold/cancellation
+transaction logic remain unchanged. Refund requests are recorded for
+organizer-cancelled sessions; this demo does not transfer payments or process
+refunds.
 
 ## Verification
 
