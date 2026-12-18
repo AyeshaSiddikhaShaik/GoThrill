@@ -1,5 +1,6 @@
 import { SignJWT, jwtVerify } from "jose";
 import { cookies } from "next/headers";
+import bcrypt from "bcryptjs";
 
 const COOKIE_NAME = "veil_session";
 const SESSION_SECONDS = 60 * 60 * 24 * 7;
@@ -20,6 +21,17 @@ function sessionSecret(): Uint8Array {
 
 export function validateSessionConfig(): void {
   sessionSecret();
+}
+
+export async function hashPassword(password: string): Promise<string> {
+  return bcrypt.hash(password, 12);
+}
+
+export async function comparePassword(
+  password: string,
+  passwordHash: string
+): Promise<boolean> {
+  return bcrypt.compare(password, passwordHash);
 }
 
 export async function createSession(userId: string, role: AccountRole): Promise<string> {

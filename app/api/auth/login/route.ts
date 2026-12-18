@@ -1,5 +1,5 @@
-import bcrypt from "bcryptjs";
 import {
+  comparePassword,
   createSession,
   isAccountRole,
   setSessionCookie,
@@ -38,7 +38,7 @@ export async function POST(request: Request): Promise<Response> {
       [email]
     );
     const user = result.rows[0];
-    if (!user || !(await bcrypt.compare(password, user.password_hash))) {
+    if (!user || !(await comparePassword(password, user.password_hash))) {
       return jsonError("Invalid email or password", 401);
     }
     if (selectedRole && selectedRole !== user.role) {

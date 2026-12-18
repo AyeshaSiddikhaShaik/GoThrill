@@ -1,6 +1,6 @@
-import bcrypt from "bcryptjs";
 import {
   createSession,
+  hashPassword,
   isAccountRole,
   setSessionCookie,
   type AccountRole,
@@ -37,7 +37,7 @@ export async function POST(request: Request): Promise<Response> {
 
   try {
     validateSessionConfig();
-    const passwordHash = await bcrypt.hash(password, 12);
+    const passwordHash = await hashPassword(password);
     const result = await query<{
       id: string;
       name: string;
